@@ -1,4 +1,6 @@
 mod music;
+#[cfg(voidwave_emulator)]
+mod emulator;
 use music::Track;
 use rune::tok::type_;
 use rune::{
@@ -166,6 +168,8 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if let Some(p) = &s.player {
+        #[cfg(voidwave_emulator)]
+        emulator::observe(p);
         match p.state() {
             PlayerState::Ended if !s.ended => {
                 s.ended = true;
@@ -493,9 +497,13 @@ fn mobile_search_validation() {
     assert!(rt.state.message.contains("160"));
 }
 pub fn start() {
+    #[cfg(voidwave_emulator)]
+    let init = emulator::init;
+    #[cfg(not(voidwave_emulator))]
+    let init = State::default;
     rune::run(AppSpec {
         poll: Some(poll),
-        ..AppSpec::new("Voidwave", (460.0, 760.0), State::default, view)
+        ..AppSpec::new("Voidwave", (460.0, 760.0), init, view)
     });
 }
 

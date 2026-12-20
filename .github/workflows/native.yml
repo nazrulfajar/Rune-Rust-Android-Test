@@ -14,7 +14,8 @@ jobs:
       matrix:
         include:
           - { os: windows-2025, platform: windows }
-          - { os: ubuntu-24.04, platform: android }
+          - { os: ubuntu-24.04, platform: android, abi: arm64-v8a, target: aarch64-linux-android }
+          - { os: ubuntu-24.04, platform: emulator, abi: x86_64, target: x86_64-linux-android }
           - { os: macos-15, platform: ios }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -44,9 +45,24 @@ jobs:
           sparse-checkout: |
             scripts
             crates/rune/android
-      - if: matrix.platform == 'android'
+      - if: matrix.abi
+        env:
+          ABI: ${{ matrix.abi }}
+          TARGET: ${{ matrix.target }}
         run: |
-          rustup target add aarch64-linux-android
+          rustup target add "$TARGET"
+          git -C .rune apply "$PWD/android/rune-api24.patch"
+          cp android/PlaybackFocus.kt .rune/crates/rune/android/src/main/java/dev/rune/
+          if [[ "$ABI" == x86_64 ]]; then
+            mkdir -p target
+            python3 - <<'PY'
+          import math, wave, struct
+          with wave.open("target/probe.wav", "wb") as f:
+              f.setparams((1, 2, 44100, 0, "NONE", ""))
+              f.writeframes(b"".join(struct.pack("<h", int(500 * math.sin(i / 16))) for i in range(44100 * 5)))
+          PY
+            export RUSTFLAGS="--cfg voidwave_emulator"
+          fi
           if ! command -v kotlinc; then
             curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$RUNNER_TEMP/k.zip"
             unzip -q "$RUNNER_TEMP/k.zip" -d "$RUNNER_TEMP"
@@ -55,9 +71,11 @@ jobs:
           mkdir -p crates/rune scripts
           ln -s "$PWD/.rune/crates/rune/android" crates/rune/android
           cp .rune/scripts/{android-run.sh,check_android_so.py} scripts/
-          bash scripts/android-run.sh --release --build-only --abi arm64-v8a .
-          cp target/android/voidwave/arm64-v8a/voidwave-arm64-v8a.apk dist/Voidwave-arm64.apk
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify dist/*.apk
+          bash scripts/android-run.sh --release --build-only --abi "$ABI" .
+          cp "target/android/voidwave/$ABI/voidwave-$ABI.apk" "dist/Voidwave-${ABI%-v8a}.apk"
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/apksigner" verify --min-sdk-version 24 dist/*.apk
+          "$tools/aapt" dump badging dist/*.apk | grep -Fx "sdkVersion:'24'"
       - if: matrix.platform == 'ios'
         run: |
           export IPHONEOS_DEPLOYMENT_TARGET=15.0
@@ -74,7 +92,8 @@ jobs:
           cp target/release/voidwave.exe dist/Voidwave.exe
       - uses: actions/upload-artifact@v6
         with:
-          name: Voidwave-${{ matrix.platform }}
+          name: ${{ matrix.platform == 'emulator' && 'Smoke-x86_64' || format('Voidwave-{0}', matrix.platform) }}
+          retention-days: 1
           path: dist/*
           if-no-files-found: error
       - if: matrix.platform == 'windows'
@@ -93,8 +112,30 @@ jobs:
       - name: Live music check
         if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch'
         run: cargo test --release --locked --lib live_audio -- --ignored
-  release:
+  android7:
     needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 25]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: Smoke-x86_64
+          path: dist
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: bash android/smoke.sh
+  release:
+    needs: [build, android7]
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write

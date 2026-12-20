@@ -1,0 +1,18 @@
+// Only the emulator job compiles this fixture. Use the normal import and player paths.
+use super::*;
+
+pub(super) fn init() -> State {
+    let file = FileHandle::from_bytes("probe.wav", include_bytes!("../target/probe.wav").to_vec());
+    State {
+        title: "Playback test".into(),
+        loading: Some(worker(move || local(file))),
+        ..State::default()
+    }
+}
+
+pub(super) fn observe(player: &Player) {
+    static REPORTED: std::sync::Once = std::sync::Once::new();
+    if player.is_playing() && player.time() >= 0.5 {
+        REPORTED.call_once(|| println!("Voidwave audio position advanced"));
+    }
+}

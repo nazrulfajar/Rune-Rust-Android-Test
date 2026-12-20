@@ -1,0 +1,163 @@
+diff --git a/crates/rune/android/src/main/java/dev/rune/RuneHlsEngine.kt b/crates/rune/android/src/main/java/dev/rune/RuneHlsEngine.kt
+index 996036d..62add00 100644
+--- a/crates/rune/android/src/main/java/dev/rune/RuneHlsEngine.kt
++++ b/crates/rune/android/src/main/java/dev/rune/RuneHlsEngine.kt
+@@ -4,5 +4,4 @@ import android.content.Context
+ import android.graphics.ImageFormat
+ import android.media.AudioAttributes
+-import android.media.AudioFocusRequest
+ import android.media.AudioManager
+ import android.media.ImageReader
+@@ -85,5 +84,5 @@ internal class RuneHlsEngine(
+
+     private var audioManager: AudioManager? = null
+-    private var focusRequest: AudioFocusRequest? = null
++    private var focusRequest: PlaybackFocus? = null
+     private var hasAudioFocus = false
+
+@@ -489,5 +488,5 @@ internal class RuneHlsEngine(
+         val mode = if (exact) MediaPlayer.SEEK_CLOSEST else MediaPlayer.SEEK_PREVIOUS_SYNC
+         try {
+-            mp.seekTo(targetMs, mode)
++            mp.seekCompat(targetMs, mode)
+         } catch (_: Throwable) {
+             seekInFlight = false
+@@ -610,11 +609,7 @@ internal class RuneHlsEngine(
+             }
+         } ?: return
+-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+-            .setAudioAttributes(buildAudioAttributes())
+-            .setWillPauseWhenDucked(false)
+-            .setOnAudioFocusChangeListener(focusListener)
+-            .build()
++        val req = playbackFocus(focusListener, buildAudioAttributes())
+         val result = try {
+-            am.requestAudioFocus(req)
++            req.request(am)
+         } catch (_: Throwable) {
+             AudioManager.AUDIOFOCUS_REQUEST_FAILED
+@@ -631,5 +626,5 @@ internal class RuneHlsEngine(
+             }
+             if (!keep) {
+-                try { am.abandonAudioFocusRequest(req) } catch (_: Throwable) {}
++                try { req.abandon(am) } catch (_: Throwable) {}
+             }
+         }
+@@ -638,5 +633,5 @@ internal class RuneHlsEngine(
+     private fun abandonAudioFocus() {
+         val am: AudioManager?
+-        val req: AudioFocusRequest?
++        val req: PlaybackFocus?
+         synchronized(focusLock) {
+             if (!hasAudioFocus) return
+@@ -647,5 +642,5 @@ internal class RuneHlsEngine(
+         }
+         if (am != null && req != null) {
+-            try { am.abandonAudioFocusRequest(req) } catch (_: Throwable) {}
++            try { req.abandon(am) } catch (_: Throwable) {}
+         }
+     }
+@@ -1046,8 +1041,8 @@ internal class RuneHlsEngine(
+                             }
+                             try {
+-                                player.seekTo(targetMs, MediaPlayer.SEEK_CLOSEST)
++                                player.seekCompat(targetMs, MediaPlayer.SEEK_CLOSEST)
+                             } catch (_: Throwable) {
+                                 try {
+-                                    player.seekTo(targetMs, MediaPlayer.SEEK_PREVIOUS_SYNC)
++                                    player.seekCompat(targetMs, MediaPlayer.SEEK_PREVIOUS_SYNC)
+                                 } catch (seekErr: Throwable) {
+                                     errorRef.compareAndSet(
+diff --git a/crates/rune/android/src/main/java/dev/rune/RuneMediaPlayer.kt b/crates/rune/android/src/main/java/dev/rune/RuneMediaPlayer.kt
+index 856c7a5..319348c 100644
+--- a/crates/rune/android/src/main/java/dev/rune/RuneMediaPlayer.kt
++++ b/crates/rune/android/src/main/java/dev/rune/RuneMediaPlayer.kt
+@@ -4,5 +4,4 @@ import android.content.Context
+ import android.graphics.ImageFormat
+ import android.media.AudioAttributes
+-import android.media.AudioFocusRequest
+ import android.media.AudioFormat
+ import android.media.AudioManager
+@@ -85,5 +84,5 @@ class RuneMediaPlayer private constructor(
+
+     private var audioManager: AudioManager? = null
+-    private var focusRequest: AudioFocusRequest? = null
++    private var focusRequest: PlaybackFocus? = null
+     private var hasAudioFocus = false
+     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+@@ -470,11 +469,7 @@ class RuneMediaPlayer private constructor(
+             .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+             .build()
+-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+-            .setAudioAttributes(attrs)
+-            .setWillPauseWhenDucked(false)
+-            .setOnAudioFocusChangeListener(focusListener)
+-            .build()
++        val req = playbackFocus(focusListener, attrs)
+         val result = try {
+-            am.requestAudioFocus(req)
++            req.request(am)
+         } catch (_: Throwable) {
+             AudioManager.AUDIOFOCUS_REQUEST_FAILED
+@@ -492,5 +487,5 @@ class RuneMediaPlayer private constructor(
+             if (!keep) {
+                 try {
+-                    am.abandonAudioFocusRequest(req)
++                    req.abandon(am)
+                 } catch (_: Throwable) {
+                     // Ignore teardown races.
+@@ -502,5 +497,5 @@ class RuneMediaPlayer private constructor(
+     private fun abandonAudioFocus() {
+         val am: AudioManager?
+-        val req: AudioFocusRequest?
++        val req: PlaybackFocus?
+         synchronized(resourceLock) {
+             if (!hasAudioFocus) return
+@@ -512,5 +507,5 @@ class RuneMediaPlayer private constructor(
+         if (am != null && req != null) {
+             try {
+-                am.abandonAudioFocusRequest(req)
++                req.abandon(am)
+             } catch (_: Throwable) {
+                 // Ignore teardown races.
+diff --git a/crates/rune/android/src/main/java/dev/rune/RuneView.kt b/crates/rune/android/src/main/java/dev/rune/RuneView.kt
+index 6b5925a..76e3c83 100644
+--- a/crates/rune/android/src/main/java/dev/rune/RuneView.kt
++++ b/crates/rune/android/src/main/java/dev/rune/RuneView.kt
+@@ -117,5 +117,5 @@ open class RuneView @JvmOverloads constructor(
+     private val autofillFieldBounds = Rect()
+     private val autofillManager: AutofillManager? =
+-        context.getSystemService(AutofillManager::class.java)
++        if (Build.VERSION.SDK_INT >= 26) context.getSystemService(AutofillManager::class.java) else null
+     private val wakeRunnable = Runnable { if (!detached) nativeWake() }
+     private val timerWakeRunnable = Runnable { if (!detached) nativeWake() }
+@@ -796,4 +796,5 @@ open class RuneView @JvmOverloads constructor(
+         autofillOff: Boolean,
+     ) {
++        if (Build.VERSION.SDK_INT < 26) return
+         if (!enabled || autofillOff || autofillHint == null) {
+             exitAutofillSession()
+diff --git a/scripts/android-run.sh b/scripts/android-run.sh
+index 1f12cf6..def9b36 100755
+--- a/scripts/android-run.sh
++++ b/scripts/android-run.sh
+@@ -246,5 +246,5 @@ if [ -z "$NDK_BIN" ]; then
+ fi
+
+-MIN_API=26
++MIN_API=24
+ CC_PATH=""
+ if [ -x "$NDK_BIN/${NDK_CLANG_PREFIX}${MIN_API}-clang" ]; then
+@@ -390,5 +390,5 @@ if [ "$MINIFY" -eq 1 ]; then
+       --release \
+       --lib "$ANDROID_JAR" \
+-      --min-api 26 \
++      --min-api "$MIN_API" \
+       --output "$OUT/dex" \
+       "${R8_PG_ARGS[@]}" \
+@@ -401,4 +401,4 @@ fi
+
+ if [ "$USED_R8" -eq 0 ]; then
+-  "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$OUT/dex" "${D8_INPUTS[@]}"
++  "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api "$MIN_API" --output "$OUT/dex" "${D8_INPUTS[@]}"
+ fi
