@@ -41,7 +41,10 @@ fn local(file: FileHandle) -> Answer<MediaSource> {
     Ok(MediaStream::from_bytes(data.into(), mime, ext).into())
 }
 
-fn pick(_: &mut State, tx: &mut Tx) {
+fn pick(s: &mut State, tx: &mut Tx) {
+    if s.loading.is_some() {
+        return;
+    }
     let options = FileDialogOptions::new().filter("Audio", &["mp3", "m4a", "wav"]);
     tx.pick_file(options, |s: &mut State, result, _| match result {
         Ok(Some(file)) => {
@@ -78,7 +81,11 @@ impl State {
         if self.searching.is_some() {
             return;
         }
-        if q.starts_with("https://") {
+        if q.contains("://") {
+            if !q.to_ascii_lowercase().starts_with("https://") {
+                self.message = "Gunakan URL audio HTTPS.".into();
+                return;
+            }
             if self.loading.is_some() {
                 return;
             }
@@ -90,6 +97,8 @@ impl State {
                 self.message = "Gunakan URL tanpa kredensial.".into();
                 return;
             }
+            self.message.clear();
+            self.results.clear();
             self.queue.clear();
             self.index = 0;
             self.player = None;
@@ -495,4 +504,20 @@ rune::android_main!(start);
 #[test]
 fn reject_unknown_import() {
     assert!(local(FileHandle::from_bytes("bad.txt", vec![0])).is_err());
+}
+
+#[test]
+fn reject_non_https_and_embedded_login_before_search() {
+    for input in [
+        "http://example.com/test.mp3",
+        "https://user:pass@example.com/test.mp3",
+    ] {
+        let mut s = State {
+            query: TextEdit::new(input),
+            ..State::default()
+        };
+        s.search();
+        assert!(s.loading.is_none() && s.searching.is_none());
+        assert!(!s.message.is_empty());
+    }
 }

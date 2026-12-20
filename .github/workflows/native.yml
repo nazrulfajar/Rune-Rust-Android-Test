@@ -72,10 +72,18 @@ jobs:
         run: |
           cargo build --locked --release --bin voidwave
           cp target/release/voidwave.exe dist/Voidwave.exe
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Voidwave-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
       - if: matrix.platform == 'windows'
         name: Render interface
-        timeout-minutes: 2
-        run: target/release/voidwave.exe --snap preview.png
+        timeout-minutes: 12
+        run: |
+          # Rune ignores CLI flags in production binaries. Keep devtools out of dist.
+          cargo build --locked --release --features rune/tooling --bin voidwave
+          target/release/voidwave.exe --snap preview.png
       - uses: actions/upload-artifact@v6
         if: matrix.platform == 'windows'
         with:
@@ -85,11 +93,6 @@ jobs:
       - name: Live music check
         if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch'
         run: cargo test --release --locked --lib live_audio -- --ignored
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Voidwave-${{ matrix.platform }}
-          path: dist/*
-          if-no-files-found: error
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
