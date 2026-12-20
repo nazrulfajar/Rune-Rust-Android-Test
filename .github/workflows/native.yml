@@ -34,12 +34,7 @@ jobs:
           key: ${{ matrix.platform }}
       - run: |
           mkdir dist
-          cargo generate-lockfile
-      - uses: actions/upload-artifact@v4
-        if: matrix.platform == 'windows'
-        with:
-          name: dependencies
-          path: Cargo.lock
+          cargo metadata --locked --no-deps --format-version 1 > /dev/null
       - if: matrix.platform != 'windows'
         uses: actions/checkout@v5
         with:
@@ -74,6 +69,16 @@ jobs:
           cargo test --locked --release --lib
           cargo build --locked --release --bin voidwave
           cp target/release/voidwave.exe dist/Voidwave.exe
+          target/release/voidwave.exe --snap preview.png
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'windows'
+        with:
+          name: Preview
+          path: preview.png
+          if-no-files-found: error
+      - name: Live music check
+        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch'
+        run: cargo test --release --locked --lib live_audio -- --ignored
       - uses: actions/upload-artifact@v4
         with:
           name: Voidwave-${{ matrix.platform }}
