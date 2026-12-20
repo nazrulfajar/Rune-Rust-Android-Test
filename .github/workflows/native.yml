@@ -1,0 +1,96 @@
+name: Native
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, platform: windows }
+          - { os: ubuntu-24.04, platform: android }
+          - { os: macos-15, platform: ios }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_NET_RETRY: 5
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          cache-targets: true
+          key: ${{ matrix.platform }}
+      - run: |
+          mkdir dist
+          cargo generate-lockfile
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'windows'
+        with:
+          name: dependencies
+          path: Cargo.lock
+      - if: matrix.platform != 'windows'
+        uses: actions/checkout@v5
+        with:
+          repository: anomalyco/rune
+          ref: c84865e21173d77a2cbe609404fbea12c05f500a
+          path: .rune
+          sparse-checkout: |
+            scripts
+            crates/rune/android
+      - if: matrix.platform == 'android'
+        run: |
+          rustup target add aarch64-linux-android
+          if ! command -v kotlinc; then
+            curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$RUNNER_TEMP/k.zip"
+            unzip -q "$RUNNER_TEMP/k.zip" -d "$RUNNER_TEMP"
+            export PATH="$RUNNER_TEMP/kotlinc/bin:$PATH"
+          fi
+          mkdir -p crates/rune scripts
+          ln -s "$PWD/.rune/crates/rune/android" crates/rune/android
+          cp .rune/scripts/{android-run.sh,check_android_so.py} scripts/
+          bash scripts/android-run.sh --release --build-only --abi arm64-v8a .
+          cp target/android/voidwave/arm64-v8a/voidwave-arm64-v8a.apk dist/Voidwave-arm64.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify dist/*.apk
+      - if: matrix.platform == 'ios'
+        run: |
+          rustup target add aarch64-apple-ios
+          cargo build --locked --release --bin voidwave --target aarch64-apple-ios
+          bash .rune/scripts/ios-app --target device --manifest-path "$PWD/Cargo.toml" -p voidwave --binary "$PWD/target/aarch64-apple-ios/release/voidwave" --name Voidwave --bundle-id io.github.nazrulfajar.voidwave --no-sign --ipa-out "$PWD/dist/Voidwave-unsigned.ipa"
+          unzip -t dist/*.ipa
+      - if: matrix.platform == 'windows'
+        run: |
+          cargo test --locked --release --lib
+          cargo build --locked --release --bin voidwave
+          cp target/release/voidwave.exe dist/Voidwave.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Voidwave-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Voidwave-*
+          merge-multiple: true
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

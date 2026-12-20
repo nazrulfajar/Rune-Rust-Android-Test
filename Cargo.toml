@@ -1,0 +1,20 @@
+[package]
+name = "voidwave"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "c84865e21173d77a2cbe609404fbea12c05f500a" }
+ureq = { version = "3", features = ["json"] }
+serde_json = "1"
+time = "0.3"
+url = "2"
+
+[profile.release]
+opt-level = 1
+debug = false
+strip = "debuginfo"
