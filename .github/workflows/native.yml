@@ -60,17 +60,23 @@ jobs:
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify dist/*.apk
       - if: matrix.platform == 'ios'
         run: |
+          export IPHONEOS_DEPLOYMENT_TARGET=15.0
           rustup target add aarch64-apple-ios
           cargo build --locked --release --bin voidwave --target aarch64-apple-ios
           bash .rune/scripts/ios-app --target device --manifest-path "$PWD/Cargo.toml" -p voidwave --binary "$PWD/target/aarch64-apple-ios/release/voidwave" --name Voidwave --bundle-id io.github.nazrulfajar.voidwave --no-sign --ipa-out "$PWD/dist/Voidwave-unsigned.ipa"
           unzip -t dist/*.ipa
       - if: matrix.platform == 'windows'
         run: |
-          cargo test --locked --release --lib
+          cargo test --locked --release --lib -- --nocapture
+      - if: matrix.platform == 'windows'
+        run: |
           cargo build --locked --release --bin voidwave
           cp target/release/voidwave.exe dist/Voidwave.exe
-          target/release/voidwave.exe --snap preview.png
-      - uses: actions/upload-artifact@v4
+      - if: matrix.platform == 'windows'
+        name: Render interface
+        timeout-minutes: 2
+        run: target/release/voidwave.exe --snap preview.png
+      - uses: actions/upload-artifact@v6
         if: matrix.platform == 'windows'
         with:
           name: Preview
@@ -79,7 +85,7 @@ jobs:
       - name: Live music check
         if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch'
         run: cargo test --release --locked --lib live_audio -- --ignored
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Voidwave-${{ matrix.platform }}
           path: dist/*
@@ -91,7 +97,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: Voidwave-*
           merge-multiple: true
