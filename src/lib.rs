@@ -1,6 +1,6 @@
-mod music;
 #[cfg(voidwave_emulator)]
 mod emulator;
+mod music;
 use music::Track;
 use rune::tok::type_;
 use rune::{
@@ -396,15 +396,29 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .w_full(),
             );
         if s.player.is_none() && s.loading.is_none() && !s.queue.is_empty() {
-            deck = deck.child(button("Buka di YouTube Music", true).on_press(
-                |s: &mut State, tx: &mut Tx| {
-                    if let Some(t) = s.queue.get(s.index) {
-                        if tx.open_url(&t.link()).is_err() {
-                            s.detail = "Tidak bisa membuka tautan.".into();
+            let mut recovery = row().gap(8.).w_full().child(
+                button("Coba lagi", false)
+                    .key("retry")
+                    .on_press(|s: &mut State| s.play(s.index)),
+            );
+            if s.index + 1 < s.queue.len() {
+                recovery = recovery.child(
+                    button("Lewati", false)
+                        .key("skip")
+                        .on_press(|s: &mut State| s.play(s.index + 1)),
+                );
+            }
+            deck = deck.child(recovery).child(
+                button("Buka di YouTube Music", true)
+                    .key("official")
+                    .on_press(|s: &mut State, tx: &mut Tx| {
+                        if let Some(t) = s.queue.get(s.index) {
+                            if tx.open_url(&t.link()).is_err() {
+                                s.detail = "Tidak bisa membuka tautan.".into();
+                            }
                         }
-                    }
-                },
-            ));
+                    }),
+            );
         }
         if let Some(p) = &s.player {
             let duration = p.duration().unwrap_or(0.);

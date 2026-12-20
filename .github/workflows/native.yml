@@ -63,17 +63,24 @@ jobs:
           PY
             export RUSTFLAGS="--cfg voidwave_emulator"
           fi
-          if ! command -v kotlinc; then
+          # Rune locates kotlin-stdlib.jar relative to the compiler executable.
+          if command -v kotlinc; then
+            export PATH="$(dirname "$(readlink -f "$(command -v kotlinc)")"):$PATH"
+          else
             curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$RUNNER_TEMP/k.zip"
             unzip -q "$RUNNER_TEMP/k.zip" -d "$RUNNER_TEMP"
             export PATH="$RUNNER_TEMP/kotlinc/bin:$PATH"
           fi
+          test -s "$(dirname "$(command -v kotlinc)")/../lib/kotlin-stdlib.jar"
           mkdir -p crates/rune scripts
           ln -s "$PWD/.rune/crates/rune/android" crates/rune/android
           cp .rune/scripts/{android-run.sh,check_android_so.py} scripts/
           bash scripts/android-run.sh --release --build-only --abi "$ABI" .
           cp "target/android/voidwave/$ABI/voidwave-$ABI.apk" "dist/Voidwave-${ABI%-v8a}.apk"
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          unzip -p dist/*.apk classes.dex > "$RUNNER_TEMP/classes.dex"
+          "$tools/dexdump" "$RUNNER_TEMP/classes.dex" > "$RUNNER_TEMP/dex.txt"
+          grep -E "Class descriptor +: 'Lkotlin/jvm/internal/Intrinsics;'" "$RUNNER_TEMP/dex.txt"
           "$tools/apksigner" verify --min-sdk-version 24 dist/*.apk
           "$tools/aapt" dump badging dist/*.apk | grep -Fx "sdkVersion:'24'"
       - if: matrix.platform == 'ios'

@@ -126,13 +126,52 @@ fn select(data: &Value) -> Option<(String, u64)> {
         .map(|(url, len, _)| (url, len))
 }
 
+const LOGIN: &str = "YouTube meminta login. Lanjutkan di YouTube Music.";
+const TEMPORARY: &str = "Koneksi ke YouTube terputus. Coba lagi.";
+
+fn retryable(error: &ureq::Error) -> bool {
+    matches!(
+        error,
+        ureq::Error::Io(_) | ureq::Error::StatusCode(502..=504)
+    )
+}
+
+fn request<T>(mut send: impl FnMut() -> Result<T, ureq::Error>) -> Result<T, ureq::Error> {
+    match send() {
+        Err(e) if retryable(&e) => send(),
+        result => result,
+    }
+}
+
+fn provider_error(error: ureq::Error) -> &'static str {
+    match error {
+        ureq::Error::StatusCode(401) => LOGIN,
+        ureq::Error::StatusCode(403) => UNAVAILABLE,
+        ureq::Error::StatusCode(429) => "Terlalu banyak permintaan. Coba lagi nanti.",
+        _ => TEMPORARY,
+    }
+}
+
+fn playable(data: &Value) -> Answer<(String, u64)> {
+    match data
+        .pointer("/playabilityStatus/status")
+        .and_then(Value::as_str)
+    {
+        Some("OK") => select(data).ok_or(UNAVAILABLE),
+        Some("LOGIN_REQUIRED") => Err(LOGIN),
+        _ => Err(UNAVAILABLE),
+    }
+}
+
 pub fn resolve(t: Track) -> Answer<MediaSource> {
     let agent = client();
-    let raw = agent
-        .get("https://www.youtube.com/sw.js_data")
-        .call()
-        .and_then(|mut r| r.body_mut().read_to_string())
-        .map_err(|_| UNAVAILABLE)?;
+    let raw = request(|| {
+        agent
+            .get("https://www.youtube.com/sw.js_data")
+            .call()
+            .and_then(|mut r| r.body_mut().read_to_string())
+    })
+    .map_err(provider_error)?;
     let info: Value =
         serde_json::from_str(raw.trim_start_matches(")]}'")).map_err(|_| UNAVAILABLE)?;
     let visitor = info
@@ -144,25 +183,25 @@ pub fn resolve(t: Track) -> Answer<MediaSource> {
         "deviceModel":"RealityDevice17,1","osName":"visionOS","osVersion":"26.5.23O471",
         "userAgent":UA,"visitorData":visitor,"hl":"en","gl":"US","utcOffsetMinutes":0
     }}});
-    let data: Value = agent
-        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-        .send_json(payload)
-        .and_then(|mut r| r.body_mut().read_json())
-        .map_err(|_| UNAVAILABLE)?;
-    if data
-        .pointer("/playabilityStatus/status")
-        .and_then(Value::as_str)
-        == Some("LOGIN_REQUIRED")
-    {
-        return Err("YouTube meminta login untuk lagu ini.");
-    }
-    let (url, len) = select(&data).ok_or(UNAVAILABLE)?;
+    let data: Value = request(|| {
+        agent
+            .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .send_json(&payload)
+            .and_then(|mut r| r.body_mut().read_json())
+    })
+    .map_err(provider_error)?;
+    let (url, len) = playable(&data)?;
     let audio = Audio {
         url,
         len,
         agent,
         block: Mutex::default(),
     };
+    // Start networking on the resolver worker; the decoder reuses the cached first block.
+    let mut header = [0; 8];
+    if audio.read_at(0, &mut header).map_err(|_| UNAVAILABLE)? != 8 || &header[4..] != b"ftyp" {
+        return Err(UNAVAILABLE);
+    }
     Ok(MediaStream::new(Arc::new(audio)).into())
 }
 
@@ -191,13 +230,14 @@ impl ByteStream for Audio {
         let mut cache = self.block.lock().map_err(|_| io::Error::other("cache"))?;
         if offset < cache.0 || offset >= cache.0 + cache.1.len() as u64 {
             let end = (offset + 262143).min(self.len - 1);
-            let mut response = self
-                .agent
-                .get(&self.url)
-                .header("Range", format!("bytes={offset}-{end}"))
-                .header("Accept-Encoding", "identity")
-                .call()
-                .map_err(|_| io::Error::other("audio request"))?;
+            let mut response = request(|| {
+                self.agent
+                    .get(&self.url)
+                    .header("Range", format!("bytes={offset}-{end}"))
+                    .header("Accept-Encoding", "identity")
+                    .call()
+            })
+            .map_err(|_| io::Error::other("audio request"))?;
             let expected = format!("bytes {offset}-{end}/{}", self.len);
             if response.status() != 206
                 || response
@@ -230,6 +270,39 @@ impl ByteStream for Audio {
 mod tests {
     use super::*;
     #[test]
+    fn login_required_stops_before_opening_any_stream() {
+        let response = json!({
+            "playabilityStatus":{"status":"LOGIN_REQUIRED"},
+            "streamingData":{"adaptiveFormats":[{
+                "mimeType":"audio/mp4", "url":"https://cdn.googlevideo.com/x", "contentLength":"999"
+            }]}
+        });
+        assert_eq!(playable(&response), Err(LOGIN));
+        assert_eq!(
+            playable(&json!({"playabilityStatus":{"status":"ERROR"}})),
+            Err(UNAVAILABLE)
+        );
+        assert_eq!(playable(&json!({})), Err(UNAVAILABLE));
+    }
+
+    #[test]
+    fn official_link_uses_the_selected_track() {
+        let t = Track {
+            title: "A".into(),
+            artist: "B".into(),
+            id: "abc-123_AAA".into(),
+        };
+        assert_eq!(t.link(), "https://music.youtube.com/watch?v=abc-123_AAA");
+    }
+
+    #[test]
+    fn only_network_or_server_failures_are_retried() {
+        for code in [401, 403, 404, 429] {
+            assert!(!retryable(&ureq::Error::StatusCode(code)));
+        }
+        assert!(retryable(&ureq::Error::StatusCode(503)));
+    }
+    #[test]
     fn songs_only_and_no_duplicates() {
         let col = |name: &str| json!({"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":name}]}}});
         let item = json!({"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"abc-123_AAA"},"flexColumns":[col("Halo"),col("Artis")]}});
@@ -255,6 +328,10 @@ mod tests {
         let mut buf = [0; 32];
         assert_eq!(stream.read_at(0, &mut buf).unwrap(), 32);
         assert_eq!(&buf[4..8], b"ftyp");
+        let tail = stream.len() - buf.len() as u64;
+        assert_eq!(stream.read_at(tail, &mut buf).unwrap(), 32);
+        assert_eq!(stream.read_at(0, &mut buf).unwrap(), 32);
+        assert_eq!(&buf[4..8], b"ftyp");
     }
 
     #[test]
@@ -271,5 +348,38 @@ mod tests {
         assert_eq!(a.read_at(3, &mut buf).unwrap(), 4);
         assert_eq!(buf, [1, 2, 3, 4]);
         assert_eq!(a.read_at(8, &mut buf).unwrap(), 0);
+    }
+
+    #[test]
+    fn denied_song_keeps_queue_and_recovery_actions() {
+        let t = Track {
+            title: "A".into(),
+            artist: "B".into(),
+            id: "abc-123_AAA".into(),
+        };
+        let mut state = crate::State::default();
+        state.title = t.title.clone();
+        state.queue = vec![t.clone(), t];
+        state.detail = LOGIN.into();
+        let mut rt = rune::Runtime::new(state, crate::view, (360., 740.), rune::Env::new(true, 2.));
+        rt.frame(0.);
+        for key in ["official", "skip", "retry"] {
+            assert!(rt.find(key).is_some(), "missing {key}");
+        }
+        assert!(rt.state.player.is_none());
+        assert_eq!(rt.state.index, 0);
+    }
+
+    #[test]
+    fn transient_failure_is_retried_once_but_login_is_not() {
+        for (code, expected) in [(503, 2), (401, 1), (429, 1)] {
+            let mut calls = 0;
+            let result: Result<(), _> = request(|| {
+                calls += 1;
+                Err(ureq::Error::StatusCode(code))
+            });
+            assert!(result.is_err());
+            assert_eq!(calls, expected);
+        }
     }
 }
