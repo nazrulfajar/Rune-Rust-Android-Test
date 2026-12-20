@@ -130,10 +130,11 @@ const LOGIN: &str = "YouTube meminta login. Lanjutkan di YouTube Music.";
 const TEMPORARY: &str = "Koneksi ke YouTube terputus. Coba lagi.";
 
 fn retryable(error: &ureq::Error) -> bool {
-    matches!(
-        error,
-        ureq::Error::Io(_) | ureq::Error::StatusCode(502..=504)
-    )
+    match error {
+        ureq::Error::ConnectionFailed | ureq::Error::StatusCode(502..=504) => true,
+        ureq::Error::Io(e) => e.kind() != io::ErrorKind::InvalidData,
+        _ => false,
+    }
 }
 
 fn request<T>(mut send: impl FnMut() -> Result<T, ureq::Error>) -> Result<T, ureq::Error> {
@@ -191,26 +192,67 @@ pub fn resolve(t: Track) -> Answer<MediaSource> {
     })
     .map_err(provider_error)?;
     let (url, len) = playable(&data)?;
-    let audio = Audio {
+    let mut audio = Audio {
         url,
         len,
         agent,
+        first: Vec::new(),
         block: Mutex::default(),
     };
-    // Start networking on the resolver worker; the decoder reuses the cached first block.
-    let mut header = [0; 8];
-    if audio.read_at(0, &mut header).map_err(|_| UNAVAILABLE)? != 8 || &header[4..] != b"ftyp" {
+    // Keep the MP4 header available when the decoder jumps to the index and back.
+    audio.first = audio.fetch_block(0).map_err(|_| UNAVAILABLE)?;
+    if audio.first.len() < 8 || &audio.first[4..8] != b"ftyp" {
         return Err(UNAVAILABLE);
     }
     Ok(MediaStream::new(Arc::new(audio)).into())
 }
 
-// Native decoders can seek between the MP4 index and samples. Retain only the latest block.
+const BLOCK: u64 = 256 * 1024;
+
 struct Audio {
     agent: Agent,
     url: String,
     len: u64,
+    first: Vec<u8>,
     block: Mutex<(u64, Vec<u8>)>,
+}
+
+impl Audio {
+    fn fetch_block(&self, start: u64) -> io::Result<Vec<u8>> {
+        let end = (start + BLOCK).min(self.len) - 1;
+        let expected = format!("bytes {start}-{end}/{}", self.len);
+        request(|| {
+            let mut response = self
+                .agent
+                .get(&self.url)
+                .header("Range", format!("bytes={start}-{end}"))
+                .header("Accept-Encoding", "identity")
+                .call()?;
+            if response.status() != 206
+                || response
+                    .headers()
+                    .get("Content-Range")
+                    .and_then(|h| h.to_str().ok())
+                    != Some(expected.as_str())
+            {
+                return Err(ureq::Error::Io(io::ErrorKind::InvalidData.into()));
+            }
+            let bytes = response
+                .body_mut()
+                .with_config()
+                .limit(BLOCK)
+                .read_to_vec()?;
+            if bytes.len() as u64 != end - start + 1 {
+                return Err(ureq::Error::Io(io::ErrorKind::UnexpectedEof.into()));
+            }
+            Ok(bytes)
+        })
+        .map_err(|err| match err {
+            ureq::Error::StatusCode(code) => io::Error::other(format!("audio HTTP {code}")),
+            ureq::Error::Io(err) => io::Error::from(err.kind()),
+            _ => io::Error::other("audio transport"),
+        })
+    }
 }
 
 impl ByteStream for Audio {
@@ -223,46 +265,26 @@ impl ByteStream for Audio {
     fn ext(&self) -> &str {
         "m4a"
     }
+
     fn read_at(&self, offset: u64, dst: &mut [u8]) -> io::Result<usize> {
         if dst.is_empty() || offset >= self.len {
             return Ok(0);
         }
-        let mut cache = self.block.lock().map_err(|_| io::Error::other("cache"))?;
-        if offset < cache.0 || offset >= cache.0 + cache.1.len() as u64 {
-            let end = (offset + 262143).min(self.len - 1);
-            let mut response = request(|| {
-                self.agent
-                    .get(&self.url)
-                    .header("Range", format!("bytes={offset}-{end}"))
-                    .header("Accept-Encoding", "identity")
-                    .call()
-            })
-            .map_err(|_| io::Error::other("audio request"))?;
-            let expected = format!("bytes {offset}-{end}/{}", self.len);
-            if response.status() != 206
-                || response
-                    .headers()
-                    .get("Content-Range")
-                    .and_then(|h| h.to_str().ok())
-                    != Some(expected.as_str())
-            {
-                return Err(io::Error::other("invalid range"));
-            }
-            let bytes = response
-                .body_mut()
-                .with_config()
-                .limit(262144)
-                .read_to_vec()
-                .map_err(|_| io::Error::other("audio data"))?;
-            if bytes.len() as u64 != end - offset + 1 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            *cache = (offset, bytes);
+        let start = offset / BLOCK * BLOCK;
+        let pos = (offset - start) as usize;
+        let mut read = |bytes: &[u8]| {
+            let n = dst.len().min(bytes.len() - pos);
+            dst[..n].copy_from_slice(&bytes[pos..pos + n]);
+            Ok(n)
+        };
+        if start == 0 {
+            return read(&self.first);
         }
-        let remaining = &cache.1[(offset - cache.0) as usize..];
-        let n = remaining.len().min(dst.len());
-        dst[..n].copy_from_slice(&remaining[..n]);
-        Ok(n)
+        let mut slot = self.block.lock().map_err(|_| io::Error::other("cache"))?;
+        if slot.0 != start {
+            *slot = (start, self.fetch_block(start)?);
+        }
+        read(&slot.1)
     }
 }
 
@@ -328,10 +350,15 @@ mod tests {
         let mut buf = [0; 32];
         assert_eq!(stream.read_at(0, &mut buf).unwrap(), 32);
         assert_eq!(&buf[4..8], b"ftyp");
-        let tail = stream.len() - buf.len() as u64;
-        assert_eq!(stream.read_at(tail, &mut buf).unwrap(), 32);
+        let tail = stream.len() - 1;
+        assert_eq!(stream.read_at(tail, &mut buf).unwrap(), 1);
         assert_eq!(stream.read_at(0, &mut buf).unwrap(), 32);
         assert_eq!(&buf[4..8], b"ftyp");
+        #[cfg(windows)]
+        {
+            let info = rune::probe_media(MediaSource::Stream(stream)).expect("probe audio stream");
+            assert!(info.has_sound && info.duration.is_some_and(|d| d > 0.));
+        }
     }
 
     #[test]
@@ -339,15 +366,18 @@ mod tests {
         let a = Audio {
             agent: client(),
             url: String::new(),
-            len: 8,
-            block: Mutex::new((3, vec![1, 2, 3, 4, 5])),
+            len: BLOCK + 5,
+            first: vec![42; BLOCK as usize],
+            block: Mutex::new((BLOCK, vec![1, 2, 3, 4, 5])),
         };
         let mut buf = [0; 4];
-        assert_eq!(a.read_at(6, &mut buf).unwrap(), 2);
+        assert_eq!(a.read_at(BLOCK + 3, &mut buf).unwrap(), 2);
         assert_eq!(buf, [4, 5, 0, 0]);
-        assert_eq!(a.read_at(3, &mut buf).unwrap(), 4);
+        assert_eq!(a.read_at(BLOCK, &mut buf).unwrap(), 4);
         assert_eq!(buf, [1, 2, 3, 4]);
-        assert_eq!(a.read_at(8, &mut buf).unwrap(), 0);
+        assert_eq!(a.read_at(BLOCK + 5, &mut buf).unwrap(), 0);
+        assert_eq!(a.read_at(0, &mut buf).unwrap(), 4);
+        assert_eq!(buf, [42; 4]);
     }
 
     #[test]
