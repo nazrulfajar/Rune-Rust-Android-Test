@@ -67,7 +67,7 @@ Jika acuan tak tersedia, tandai bagian terkait BLOCKED. Jangan ubah repo lama.
    berhenti. Simpan checkpoint dan laporkan hambatan.
 8. Setelah semua VERIFIED dan review final PASS, simpan hasil asli reviewer
    di evidence/review.md dan ringkasan evidence/review.json di folder fitur:
-   `{"head":"SHA lengkap","base":"SHA main","authors":["ID sesi penulis"],"reviewer":"ID sesi reviewer","verdict":"PASS","evidence":"review.md"}`.
+   `{"pr":1,"branch":"feat/contoh","head":"SHA lengkap","base":"SHA main","authors":["ID sesi penulis"],"reviewer":"ID sesi reviewer","verdict":"PASS","evidence":"review.md"}`.
    Jalankan `python tools/integrate.py merge <slug> <PR>` (gunakan check untuk
    simulasi tanpa merge). Jika pemeriksaan gagal, diagnosis dan kembali ke
    langkah terkait. Jangan bypass pemeriksaan atau proteksi GitHub.

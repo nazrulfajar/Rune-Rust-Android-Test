@@ -55,30 +55,55 @@ def check_review(state, review, sha, base):
             "Missing or stale independent review")
 
 
+def check_rules(rules):
+    require(any(r["type"] == "pull_request" for r in rules), "PR rule missing")
+    for rule in rules:
+        if rule["type"] != "required_status_checks":
+            continue
+        params = rule["parameters"]
+        checks = {c["context"] for c in params["required_status_checks"]
+                  if c.get("integration_id") == 15368}  # GitHub Actions
+        if params["strict_required_status_checks_policy"] and REQUIRED <= checks:
+            return
+    raise SystemExit("Strict Native checks missing on main")
+
+
+def check_identity(pr, review, feature):
+    require(pr["base"]["repo"]["full_name"] == REPO and pr["base"]["ref"] == "main"
+            and pr["head"]["repo"]["full_name"] == REPO
+            and pr["number"] == review["pr"] and pr["head"]["sha"] == review["head"]
+            and pr["head"]["ref"] == review["branch"]
+            and review["branch"].partition("/")[2] == feature, "PR checkpoint mismatch")
+
+
 def integrate(args):
+    directory = folder(args.feature)
+    evidence = directory / "evidence"
+    require((evidence / "review.json").is_file(), "Missing review checkpoint")
+    review = json.loads((evidence / "review.json").read_text(encoding="utf-8"))
+    state = json.loads((directory / "state.json").read_text(encoding="utf-8"))
     pr = api(f"pulls/{args.pr}")
+    check_identity(pr, review, args.feature)
+    require((evidence / "review.md").read_text(encoding="utf-8").strip(),
+            "Empty review report")
     if args.action == "main":
         require(pr["merged"], "PR still open")
+        commit = api(f"commits/{pr['merge_commit_sha']}")
+        check_review(state, review, pr["head"]["sha"], commit["parents"][0]["sha"])
         native(pr["merge_commit_sha"], "push", "main")
         return
-    directory = folder(args.feature)
     sha = run("git", "rev-parse", "HEAD")
     branch = run("git", "branch", "--show-current")
     base = api("commits/main")["sha"]
-    require(pr["state"] == "open" and not pr["draft"] and pr["base"]["ref"] == "main"
-            and pr["head"]["repo"]["full_name"] == REPO
-            and pr["head"]["sha"] == sha and branch == pr["head"]["ref"]
-            and branch.endswith("/" + args.feature), "Wrong PR, branch or revision")
+    require(pr["state"] == "open" and not pr["draft"]
+            and branch == pr["head"]["ref"], "Wrong branch or PR state")
     require(not run("git", "status", "--porcelain", "-uno"), "Tracked changes pending")
     require(run("git", "merge-base", sha, base) == base, "Update branch and re-review")
-    state = json.loads((directory / "state.json").read_text(encoding="utf-8"))
-    review = json.loads((directory / "evidence/review.json").read_text(encoding="utf-8"))
     check_review(state, review, sha, base)
-    require((directory / "evidence/review.md").read_text(encoding="utf-8").strip(),
-            "Empty review report")
     native(sha, "pull_request", branch)
     subprocess.run(["gh", "pr", "checks", str(args.pr), "-R", REPO], check=True)
     require(api("commits/main")["sha"] == base, "Main advanced")
+    check_rules(api("rules/branches/main"))
     if args.action == "merge":
         subprocess.run(["gh", "pr", "merge", str(args.pr), "-R", REPO,
                         "--squash", "--match-head-commit", sha], check=True)

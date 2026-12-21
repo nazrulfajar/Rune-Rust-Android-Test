@@ -43,6 +43,29 @@ class Workflow(unittest.TestCase):
         with self.assertRaises(SystemExit):
             integrate.check_review({}, review, "h", "b")
 
+    def test_resume_checks_identity(self):
+        repo = dict(full_name=integrate.REPO)
+        pr = dict(number=42, head=dict(repo=repo, ref="feat/audio", sha="h"),
+                  base=dict(repo=repo, ref="main"))
+        review = dict(pr=42, branch="feat/audio", head="h")
+        integrate.check_identity(pr, review, "audio")
+        for change in (dict(pr=43), dict(branch="fix/audio"), dict(head="old")):
+            with self.assertRaises(SystemExit):
+                integrate.check_identity(pr, review | change, "audio")
+        with self.assertRaises(SystemExit):
+            integrate.check_identity(pr, review, "other")
+
+    def test_strict_protection(self):
+        checks = [dict(context=n, integration_id=15368) for n in integrate.REQUIRED]
+        params = dict(strict_required_status_checks_policy=True, required_status_checks=checks)
+        rules = [dict(type="pull_request"), dict(type="required_status_checks", parameters=params)]
+        integrate.check_rules(rules)
+        with self.assertRaises(SystemExit):
+            integrate.check_rules(rules[1:])
+        params["strict_required_status_checks_policy"] = False
+        with self.assertRaises(SystemExit):
+            integrate.check_rules(rules)
+
     def test_ci(self):
         run = dict(head_sha="h", event="pull_request", conclusion="success")
         jobs = [dict(name=n, conclusion="success") for n in integrate.REQUIRED]
