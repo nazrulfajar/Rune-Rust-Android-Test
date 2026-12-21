@@ -1,14 +1,17 @@
 #[cfg(voidwave_emulator)]
 mod emulator;
 mod music;
+#[cfg(windows)]
+mod windows;
 use music::Track;
 use rune::tok::type_;
-use rune::{
-    AppSpec, Cx, El, FileDialogOptions, FileHandle, MediaSource, MediaStream, Player, Tx, col, el,
-    text,
-};
+use rune::{AppSpec, Cx, El, FileHandle, MediaSource, MediaStream, Tx, col, el, text};
+#[cfg(not(windows))]
+use rune::{FileDialogOptions, Player};
 use rune::{PlayerState, ScrollSpec, TextEdit, TextStyle, hex, row, text_input};
 use std::{io::Read, sync::mpsc, time::Duration};
+#[cfg(windows)]
+use windows::Player;
 
 type Answer<T> = Result<T, &'static str>;
 type Pending<T> = mpsc::Receiver<Answer<T>>;
@@ -43,12 +46,31 @@ fn local(file: FileHandle) -> Answer<MediaSource> {
     Ok(MediaStream::from_bytes(data.into(), mime, ext).into())
 }
 
+#[cfg(not(windows))]
 fn pick(s: &mut State, tx: &mut Tx) {
     if s.loading.is_some() {
         return;
     }
     let options = FileDialogOptions::new().filter("Audio", &["mp3", "m4a", "wav"]);
-    tx.pick_file(options, |s: &mut State, result, _| match result {
+    tx.pick_file(options, |s: &mut State, result, _| {
+        picked(s, result.map_err(|_| "Gagal membuka pemilih berkas."))
+    });
+}
+
+#[cfg(windows)]
+fn pick(s: &mut State, _: &mut Tx) {
+    if s.loading.is_none() && s.picking.is_none() {
+        s.picking = Some(worker(|| {
+            Ok(rfd::FileDialog::new()
+                .add_filter("Audio", &["mp3", "m4a", "wav"])
+                .pick_file()
+                .map(FileHandle::from_path))
+        }));
+    }
+}
+
+fn picked(s: &mut State, result: Answer<Option<FileHandle>>) {
+    match result {
         Ok(Some(file)) => {
             s.queue.clear();
             s.index = 0;
@@ -58,12 +80,14 @@ fn pick(s: &mut State, tx: &mut Tx) {
             s.loading = Some(worker(move || local(file)));
         }
         Ok(None) => {}
-        Err(_) => s.message = "Gagal membuka pemilih berkas.".into(),
-    });
+        Err(e) => s.message = e.into(),
+    }
 }
 
 #[derive(Default)]
 struct State {
+    #[cfg(windows)]
+    picking: Option<Pending<Option<FileHandle>>>,
     query: TextEdit,
     searching: Option<Pending<Vec<Track>>>,
     results: Vec<Track>,
@@ -145,6 +169,13 @@ fn take<T>(job: &mut Option<Pending<T>>) -> Option<Answer<T>> {
 
 fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    #[cfg(windows)]
+    if let Some(result) = take(&mut s.picking) {
+        picked(s, result);
+        changed = true;
+    } else if s.picking.is_some() {
+        tx.wake_after(Duration::from_millis(100));
+    }
     if let Some(result) = take(&mut s.searching) {
         match result {
             Ok(tracks) => {
