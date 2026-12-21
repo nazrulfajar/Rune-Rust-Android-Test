@@ -11,6 +11,12 @@ owns .scratch and runs integration commands. Workers stay on the current
 branch, write only assigned files and never delegate. Use the active model
 unless the owner explicitly selects another in chat.
 
+For any visible UI change, parity audit or UI review, read [design.md](design.md)
+before planning or evaluating the affected screens. It is the source of truth
+for Rune visuals, layout, interaction states and accessibility across platforms.
+Follow the UI checks in WORKFLOW.md. Do not copy Flutter styling or edit the
+guide to make a mismatch pass.
+
 ## Engineering and review rules
 
 - Give each module one reason to change. Keep lib.rs as composition root.

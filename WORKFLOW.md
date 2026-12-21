@@ -9,6 +9,27 @@ atau matriks paritas, lalu mengambil fitur siap sesuai dependensi. Referensi
 Voidz Music a6f9cc4 di ../MyMusicPlayerGw hanya dibaca dengan git show.
 Jika acuan tak tersedia, tandai bagian terkait BLOCKED. Jangan ubah repo lama.
 
+## Acuan UI
+
+Untuk perubahan antarmuka, termasuk saat /resume, berikan [design.md](design.md)
+kepada pelaksana, penguji dan reviewer. Saat /audit-parity, pisahkan selisih
+perilaku terhadap Flutter dari selisih tampilan terhadap panduan ini.
+
+- **Spesifikasi:** di spec.md dan issue terkait, rujuk bagian panduan yang
+  berlaku dan tulis kriteria penerimaan per layar, keadaan dan platform.
+  Jika cakupan fitur baru bertentangan dengan panduan, catat konflik dan
+  keputusan owner yang berlaku sebelum mengubah perilaku.
+- **Implementasi:** gunakan kembali token dan komponen Rune bersama. Ikuti
+  aturan tata letak, interaksi, aksesibilitas dan fallback platform di panduan.
+- **Pengujian:** simpan bukti revisi yang diuji di .scratch/<slug>/evidence/.
+  Bandingkan tangkapan layar pada lebar logis 320, 460, 768 dan 1.200 dengan
+  panduan. Uji judul panjang, teks diperbesar, antrean satu lagu dan keadaan
+  komponen yang terdampak. Periksa kontras, sasaran sentuh, fokus keyboard
+  dan pembaca layar pada platform terkait. Catat hasil per skenario.
+- **Review:** cocokkan bukti dengan bagian design.md yang dirujuk. Minta
+  REWORK untuk penyimpangan; tandai BLOCKED jika bukti wajib belum tersedia.
+  Ulangi pemeriksaan terdampak bila panduan berubah selama pengerjaan.
+
 ## Siklus koordinator
 
 1. Baca AGENTS.md, git status -sb, git worktree list, gh pr list dan
