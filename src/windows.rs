@@ -68,11 +68,17 @@ impl Player {
             let result = match source {
                 MediaSource::File(path) => File::open(path).map_err(|_| ()).and_then(|file| {
                     let len = file.metadata().map_err(|_| ())?.len();
-                    run(file, len, rx, &shared)
+                    run(file, len, None::<fn() -> File>, rx, &shared)
                 }),
                 MediaSource::Stream(stream) => {
                     let len = stream.len();
-                    run(Reader(stream, 0), len, rx, &shared)
+                    run(
+                        Reader(stream.clone(), 0),
+                        len,
+                        Some(move || Reader(stream.clone(), 0)),
+                        rx,
+                        &shared,
+                    )
                 }
                 _ => Err(()),
             };
@@ -145,15 +151,21 @@ impl Player {
 fn run<R: Read + Seek + Send + Sync + 'static>(
     reader: R,
     len: u64,
+    restart: Option<impl Fn() -> R>,
     rx: mpsc::Receiver<Command>,
     shared: &Mutex<Progress>,
 ) -> Result<(), ()> {
-    let mut decoder = Decoder::builder()
-        .with_data(reader)
-        .with_byte_len(len)
-        .with_seekable(true)
-        .build()
-        .map_err(|_| ())?;
+    // Seekable MP4 probing scans every fragment before producing the first sample.
+    // Read network streams progressively and restart from cached bytes to rewind.
+    let open = |reader: R| {
+        Decoder::builder()
+            .with_data(reader)
+            .with_byte_len(len)
+            .with_seekable(restart.is_none())
+            .build()
+            .map_err(|_| ())
+    };
+    let mut decoder = open(reader)?;
     let duration = decoder.total_duration().map(|d| d.as_secs_f64());
     let rate = decoder.sample_rate();
     let channels = decoder.channels();
@@ -186,11 +198,16 @@ fn run<R: Read + Seek + Send + Sync + 'static>(
                 sink.pause();
             }
             Ok(Command::Seek(t)) => {
-                let t = t.min(duration.unwrap_or(t)).max(0.);
+                let t = t.min(duration.map_or(t, |d| d - 0.05)).max(0.);
                 sink.stop();
                 sink = Sink::connect_new(output.mixer());
                 if paused {
                     sink.pause();
+                }
+                if t < queued_until {
+                    if let Some(reset) = &restart {
+                        decoder = open(reset())?;
+                    }
                 }
                 decoder
                     .try_seek(Duration::from_secs_f64(t))

@@ -2,6 +2,7 @@ use super::Answer;
 use rune::{ByteStream, MediaSource, MediaStream};
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     io,
     sync::{Arc, Mutex},
     time::Duration,
@@ -214,7 +215,7 @@ struct Audio {
     url: String,
     len: u64,
     first: Vec<u8>,
-    block: Mutex<(u64, Vec<u8>)>,
+    block: Mutex<VecDeque<(u64, Vec<u8>)>>,
 }
 
 impl Audio {
@@ -281,10 +282,18 @@ impl ByteStream for Audio {
             return read(&self.first);
         }
         let mut slot = self.block.lock().map_err(|_| io::Error::other("cache"))?;
-        if slot.0 != start {
-            *slot = (start, self.fetch_block(start)?);
+        if let Some((_, bytes)) = slot.iter().find(|(offset, _)| *offset == start) {
+            return read(bytes);
         }
-        read(&slot.1)
+        let bytes = self.fetch_block(start)?;
+        let result = read(&bytes);
+        // Windows reopens the progressive decoder on rewind. Retain up to 8 MiB.
+        let capacity = if cfg!(windows) { 32 } else { 1 };
+        if slot.len() == capacity {
+            slot.pop_front();
+        }
+        slot.push_back((start, bytes));
+        result
     }
 }
 
@@ -362,13 +371,32 @@ mod tests {
     }
 
     #[test]
+    fn rewind_reuses_cached_ranges() {
+        let audio = Audio {
+            agent: client(),
+            url: String::new(),
+            len: 3 * BLOCK,
+            first: vec![0; BLOCK as usize],
+            block: Mutex::new(VecDeque::from([
+                (BLOCK, vec![1; BLOCK as usize]),
+                (2 * BLOCK, vec![2; BLOCK as usize]),
+            ])),
+        };
+        let mut b = [0; 1];
+        for i in [2, 0, 1, 2] {
+            assert_eq!(audio.read_at(i * BLOCK, &mut b).unwrap(), 1);
+            assert_eq!(b[0], i as u8);
+        }
+    }
+
+    #[test]
     fn cached_seek_and_end_of_stream() {
         let a = Audio {
             agent: client(),
             url: String::new(),
             len: BLOCK + 5,
             first: vec![42; BLOCK as usize],
-            block: Mutex::new((BLOCK, vec![1, 2, 3, 4, 5])),
+            block: Mutex::new(VecDeque::from([(BLOCK, vec![1, 2, 3, 4, 5])])),
         };
         let mut buf = [0; 4];
         assert_eq!(a.read_at(BLOCK + 3, &mut buf).unwrap(), 2);
