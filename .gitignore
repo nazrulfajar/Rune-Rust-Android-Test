@@ -3,3 +3,5 @@
 /.rune
 /dist
 /docs/
+/.scratch/
+/tools/__pycache__/
