@@ -97,6 +97,10 @@ jobs:
           unzip -t dist/*.ipa
       - if: matrix.platform == 'windows'
         run: |
+          python -m unittest discover -s tools
+          rustup component add rustfmt clippy
+          cargo fmt --all -- --check
+          cargo clippy --locked --release --all-targets -- -D clippy::correctness -W clippy::cognitive_complexity -W clippy::too_many_lines
           cargo test --locked --release --lib -- --nocapture
       - if: matrix.platform == 'windows'
         run: |
