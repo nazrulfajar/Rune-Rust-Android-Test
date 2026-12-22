@@ -5,9 +5,7 @@ use std::sync::mpsc;
 pub type Answer<T> = Result<T, &'static str>;
 pub type Pending<T> = mpsc::Receiver<Answer<T>>;
 
-pub fn worker<T: Send + 'static>(
-    run: impl FnOnce() -> Answer<T> + Send + 'static,
-) -> Pending<T> {
+pub fn worker<T: Send + 'static>(run: impl FnOnce() -> Answer<T> + Send + 'static) -> Pending<T> {
     let (send, receive) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = send.send(run());
