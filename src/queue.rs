@@ -60,7 +60,8 @@ impl<T> Queue<T> {
     }
 
     pub(crate) fn has_next(&self) -> bool {
-        self.current.is_some_and(|index| index + 1 < self.entries.len())
+        self.current
+            .is_some_and(|index| index + 1 < self.entries.len())
     }
 
     pub(crate) fn previous(&mut self) -> Option<usize> {

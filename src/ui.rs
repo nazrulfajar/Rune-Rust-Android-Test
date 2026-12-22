@@ -206,15 +206,19 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .w_full(),
             );
         if s.player.is_none() && s.loading.is_none() && !s.queue.is_empty() {
-            let mut recovery = row().gap(8.).w_full().child(
-                button("Coba lagi", false)
-                    .key("retry")
-                    .on_press(|s: &mut State| {
-                        if let Some(index) = s.queue.current_index() {
-                            s.play(index);
-                        }
-                    }),
-            );
+            let mut recovery =
+                row()
+                    .gap(8.)
+                    .w_full()
+                    .child(
+                        button("Coba lagi", false)
+                            .key("retry")
+                            .on_press(|s: &mut State| {
+                                if let Some(index) = s.queue.current_index() {
+                                    s.play(index);
+                                }
+                            }),
+                    );
             if s.queue.has_next() {
                 recovery = recovery.child(
                     button("Lewati", false)
