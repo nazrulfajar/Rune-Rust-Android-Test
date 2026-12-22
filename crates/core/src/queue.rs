@@ -5,6 +5,7 @@
 
 const MAX_ENTRIES: usize = 500;
 
+/// Antrean putar dengan posisi aktif tunggal dan batas 500 item.
 pub struct Queue<T> {
     entries: Vec<T>,
     current: Option<usize>,
@@ -28,19 +29,23 @@ impl<T> Queue<T> {
         self.current = (!self.entries.is_empty()).then_some(0);
     }
 
+    /// Mengosongkan antrean dan posisinya.
     pub fn clear(&mut self) {
         self.entries.clear();
         self.current = None;
     }
 
+    /// Apakah antrean tidak berisi item.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
+    /// Posisi aktif bila antrean berisi.
     pub fn current_index(&self) -> Option<usize> {
         self.current
     }
 
+    /// Item pada posisi aktif.
     pub fn current(&self) -> Option<&T> {
         self.entries.get(self.current?)
     }
@@ -53,15 +58,18 @@ impl<T> Queue<T> {
         })
     }
 
+    /// Apakah ada item sebelum posisi aktif.
     pub fn has_previous(&self) -> bool {
         self.current.is_some_and(|index| index > 0)
     }
 
+    /// Apakah ada item sesudah posisi aktif.
     pub fn has_next(&self) -> bool {
         self.current
             .is_some_and(|index| index + 1 < self.entries.len())
     }
 
+    /// Memindahkan posisi aktif satu item ke belakang bila ada.
     pub fn previous(&mut self) -> Option<usize> {
         let index = self.current?;
         (index > 0).then(|| {
@@ -70,6 +78,7 @@ impl<T> Queue<T> {
         })
     }
 
+    /// Memindahkan posisi aktif satu item ke depan bila ada.
     pub fn advance(&mut self) -> Option<usize> {
         let index = self.current?;
         (index + 1 < self.entries.len()).then(|| {
