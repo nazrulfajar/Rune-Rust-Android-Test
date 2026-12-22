@@ -1,4 +1,4 @@
-use super::Answer;
+use crate::job::Answer;
 use rune::{ByteStream, MediaSource, MediaStream};
 use serde_json::{Value, json};
 use std::{
@@ -415,11 +415,16 @@ mod tests {
             artist: "B".into(),
             id: "abc-123_AAA".into(),
         };
-        let mut state = crate::State::default();
+        let mut state = crate::state::State::default();
         state.title = t.title.clone();
         state.queue = vec![t.clone(), t];
         state.detail = LOGIN.into();
-        let mut rt = rune::Runtime::new(state, crate::view, (360., 740.), rune::Env::new(true, 2.));
+        let mut rt = rune::Runtime::new(
+            state,
+            crate::ui::view,
+            (360., 740.),
+            rune::Env::new(true, 2.),
+        );
         rt.frame(0.);
         for key in ["official", "skip", "retry"] {
             assert!(rt.find(key).is_some(), "missing {key}");

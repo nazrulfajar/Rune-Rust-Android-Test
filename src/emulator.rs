@@ -1,5 +1,11 @@
 // Only the emulator job compiles this fixture. Use the normal import and player paths.
-use super::*;
+use crate::job::worker;
+use crate::state::{State, local};
+#[cfg(windows)]
+use crate::windows::Player;
+use rune::FileHandle;
+#[cfg(not(windows))]
+use rune::Player;
 
 pub(super) fn init() -> State {
     let file = FileHandle::from_bytes("probe.wav", include_bytes!("../target/probe.wav").to_vec());
