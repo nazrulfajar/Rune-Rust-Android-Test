@@ -2,10 +2,10 @@
 
 use std::sync::mpsc;
 
-pub(crate) type Answer<T> = Result<T, &'static str>;
-pub(crate) type Pending<T> = mpsc::Receiver<Answer<T>>;
+pub type Answer<T> = Result<T, &'static str>;
+pub type Pending<T> = mpsc::Receiver<Answer<T>>;
 
-pub(crate) fn worker<T: Send + 'static>(
+pub fn worker<T: Send + 'static>(
     run: impl FnOnce() -> Answer<T> + Send + 'static,
 ) -> Pending<T> {
     let (send, receive) = mpsc::channel();
@@ -15,7 +15,7 @@ pub(crate) fn worker<T: Send + 'static>(
     receive
 }
 
-pub(crate) fn take<T>(job: &mut Option<Pending<T>>) -> Option<Answer<T>> {
+pub fn take<T>(job: &mut Option<Pending<T>>) -> Option<Answer<T>> {
     let result = match job.as_ref()?.try_recv() {
         Ok(v) => v,
         Err(mpsc::TryRecvError::Empty) => return None,

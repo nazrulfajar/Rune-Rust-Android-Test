@@ -2,9 +2,7 @@
 
 #[cfg(voidwave_emulator)]
 mod emulator;
-mod job;
 mod music;
-mod queue;
 mod state;
 mod ui;
 #[cfg(windows)]

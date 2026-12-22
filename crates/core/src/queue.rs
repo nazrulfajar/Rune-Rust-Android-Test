@@ -5,7 +5,7 @@
 
 const MAX_ENTRIES: usize = 500;
 
-pub(crate) struct Queue<T> {
+pub struct Queue<T> {
     entries: Vec<T>,
     current: Option<usize>,
 }
@@ -21,48 +21,48 @@ impl<T> Default for Queue<T> {
 
 impl<T> Queue<T> {
     /// Mengganti isi antrean; item pertama menjadi aktif bila ada.
-    pub(crate) fn set_tracks(&mut self, items: Vec<T>) {
+    pub fn set_tracks(&mut self, items: Vec<T>) {
         let excess = items.len().saturating_sub(MAX_ENTRIES);
         self.entries = items;
         self.entries.drain(..excess);
         self.current = (!self.entries.is_empty()).then_some(0);
     }
 
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.entries.clear();
         self.current = None;
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
-    pub(crate) fn current_index(&self) -> Option<usize> {
+    pub fn current_index(&self) -> Option<usize> {
         self.current
     }
 
-    pub(crate) fn current(&self) -> Option<&T> {
+    pub fn current(&self) -> Option<&T> {
         self.entries.get(self.current?)
     }
 
     /// Memilih posisi aktif bila masih dalam batas isi antrean.
-    pub(crate) fn select(&mut self, index: usize) -> Option<usize> {
+    pub fn select(&mut self, index: usize) -> Option<usize> {
         (index < self.entries.len()).then(|| {
             self.current = Some(index);
             index
         })
     }
 
-    pub(crate) fn has_previous(&self) -> bool {
+    pub fn has_previous(&self) -> bool {
         self.current.is_some_and(|index| index > 0)
     }
 
-    pub(crate) fn has_next(&self) -> bool {
+    pub fn has_next(&self) -> bool {
         self.current
             .is_some_and(|index| index + 1 < self.entries.len())
     }
 
-    pub(crate) fn previous(&mut self) -> Option<usize> {
+    pub fn previous(&mut self) -> Option<usize> {
         let index = self.current?;
         (index > 0).then(|| {
             self.current = Some(index - 1);
@@ -70,7 +70,7 @@ impl<T> Queue<T> {
         })
     }
 
-    pub(crate) fn advance(&mut self) -> Option<usize> {
+    pub fn advance(&mut self) -> Option<usize> {
         let index = self.current?;
         (index + 1 < self.entries.len()).then(|| {
             self.current = Some(index + 1);

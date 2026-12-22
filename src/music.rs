@@ -1,4 +1,3 @@
-use crate::job::Answer;
 use rune::{ByteStream, MediaSource, MediaStream};
 use serde_json::{Value, json};
 use std::{
@@ -8,6 +7,7 @@ use std::{
     time::Duration,
 };
 use ureq::Agent;
+use voidwave_core::job::Answer;
 
 const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 const SEARCH_ERROR: &str = "Pencarian gagal. Periksa koneksi lalu coba lagi.";
