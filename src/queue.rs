@@ -5,10 +5,18 @@
 
 const MAX_ENTRIES: usize = 500;
 
-#[derive(Default)]
 pub(crate) struct Queue<T> {
     entries: Vec<T>,
     current: Option<usize>,
+}
+
+impl<T> Default for Queue<T> {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            current: None,
+        }
+    }
 }
 
 impl<T> Queue<T> {
