@@ -1,3 +1,8 @@
+[workspace]
+members = ["crates/core"]
+default-members = [".", "crates/core"]
+resolver = "3"
+
 [package]
 name = "voidwave"
 version = "0.1.0"
@@ -13,6 +18,7 @@ ureq = { version = "3", features = ["json"] }
 serde_json = "1"
 time = "0.3"
 url = "2"
+voidwave-core = { path = "crates/core" }
 
 [target.'cfg(windows)'.dependencies]
 rodio = { version = "0.21.1", default-features = false, features = ["playback", "mp4", "mp3", "wav"] }

@@ -2209,7 +2209,12 @@ dependencies = [
  "time",
  "ureq",
  "url",
+ "voidwave-core",
 ]
+
+[[package]]
+name = "voidwave-core"
+version = "0.1.0"
 
 [[package]]
 name = "walkdir"

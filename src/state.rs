@@ -1,14 +1,14 @@
 //! State aplikasi dan transisi perintah, terpisah dari tampilan Rune.
 
-use crate::job::{Answer, Pending, take, worker};
 use crate::music::{self, Track};
-use crate::queue::Queue;
 #[cfg(windows)]
 use crate::windows::Player;
 #[cfg(not(windows))]
 use rune::{FileDialogOptions, Player};
 use rune::{FileHandle, MediaSource, MediaStream, PlayerState, TextEdit, Tx};
 use std::{io::Read, time::Duration};
+use voidwave_core::job::{Answer, Pending, take, worker};
+use voidwave_core::queue::Queue;
 
 pub(crate) fn local(file: FileHandle) -> Answer<MediaSource> {
     if let Some(path) = file.path() {
