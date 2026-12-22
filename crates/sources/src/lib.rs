@@ -1,3 +1,5 @@
+//! Sumber musik online: pencarian, resolusi stream, dan pembacaan Range.
+
 use rune::{ByteStream, MediaSource, MediaStream};
 use serde_json::{Value, json};
 use std::{
@@ -21,6 +23,15 @@ pub struct Track {
 }
 
 impl Track {
+    /// Membuat track dari metadata sumber; id adalah identitas sumber yang stabil.
+    pub fn new(title: impl Into<String>, artist: impl Into<String>, id: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            artist: artist.into(),
+            id: id.into(),
+        }
+    }
+
     pub fn link(&self) -> String {
         format!("https://music.youtube.com/watch?v={}", self.id)
     }
@@ -406,31 +417,6 @@ mod tests {
         assert_eq!(a.read_at(BLOCK + 5, &mut buf).unwrap(), 0);
         assert_eq!(a.read_at(0, &mut buf).unwrap(), 4);
         assert_eq!(buf, [42; 4]);
-    }
-
-    #[test]
-    fn denied_song_keeps_queue_and_recovery_actions() {
-        let t = Track {
-            title: "A".into(),
-            artist: "B".into(),
-            id: "abc-123_AAA".into(),
-        };
-        let mut state = crate::state::State::default();
-        state.title = t.title.clone();
-        state.queue.set_tracks(vec![t.clone(), t]);
-        state.detail = LOGIN.into();
-        let mut rt = rune::Runtime::new(
-            state,
-            crate::ui::view,
-            (360., 740.),
-            rune::Env::new(true, 2.),
-        );
-        rt.frame(0.);
-        for key in ["official", "skip", "retry"] {
-            assert!(rt.find(key).is_some(), "missing {key}");
-        }
-        assert!(rt.state.player.is_none());
-        assert_eq!(rt.state.queue.current_index(), Some(0));
     }
 
     #[test]

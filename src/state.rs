@@ -1,6 +1,5 @@
 //! State aplikasi dan transisi perintah, terpisah dari tampilan Rune.
 
-use crate::music::{self, Track};
 #[cfg(windows)]
 use crate::windows::Player;
 #[cfg(not(windows))]
@@ -9,6 +8,7 @@ use rune::{FileHandle, MediaSource, MediaStream, PlayerState, TextEdit, Tx};
 use std::{io::Read, time::Duration};
 use voidwave_core::job::{Answer, Pending, take, worker};
 use voidwave_core::queue::Queue;
+use voidwave_sources::{Track, resolve, search};
 
 pub(crate) fn local(file: FileHandle) -> Answer<MediaSource> {
     if let Some(path) = file.path() {
@@ -122,7 +122,7 @@ impl State {
         }
         self.results.clear();
         self.message = format!("Mencari “{q}”…");
-        self.searching = Some(worker(move || music::search(&q)));
+        self.searching = Some(worker(move || search(&q)));
     }
 
     pub(crate) fn play_next(&mut self) {
@@ -156,7 +156,7 @@ impl State {
         self.title = t.title.clone();
         self.detail = t.artist.clone();
         self.player = None;
-        self.loading = Some(worker(move || music::resolve(t)));
+        self.loading = Some(worker(move || resolve(t)));
     }
 }
 
@@ -241,5 +241,26 @@ mod tests {
             assert!(s.loading.is_none() && s.searching.is_none());
             assert!(!s.message.is_empty());
         }
+    }
+
+    #[test]
+    fn denied_song_keeps_queue_and_recovery_actions() {
+        let t = Track::new("A", "B", "abc-123_AAA");
+        let mut state = State::default();
+        state.title = t.title.clone();
+        state.queue.set_tracks(vec![t.clone(), t]);
+        state.detail = "YouTube meminta login. Lanjutkan di YouTube Music.".into();
+        let mut rt = rune::Runtime::new(
+            state,
+            crate::ui::view,
+            (360., 740.),
+            rune::Env::new(true, 2.),
+        );
+        rt.frame(0.);
+        for key in ["official", "skip", "retry"] {
+            assert!(rt.find(key).is_some(), "missing {key}");
+        }
+        assert!(rt.state.player.is_none());
+        assert_eq!(rt.state.queue.current_index(), Some(0));
     }
 }
