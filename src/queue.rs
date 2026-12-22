@@ -22,11 +22,9 @@ impl<T> Default for Queue<T> {
 impl<T> Queue<T> {
     /// Mengganti isi antrean; item pertama menjadi aktif bila ada.
     pub(crate) fn set_tracks(&mut self, items: Vec<T>) {
-        self.entries.clear();
-        self.current = None;
-        for item in items {
-            self.push(item);
-        }
+        let excess = items.len().saturating_sub(MAX_ENTRIES);
+        self.entries = items;
+        self.entries.drain(..excess);
         self.current = (!self.entries.is_empty()).then_some(0);
     }
 
@@ -79,14 +77,6 @@ impl<T> Queue<T> {
             index + 1
         })
     }
-
-    fn push(&mut self, item: T) {
-        if self.entries.len() == MAX_ENTRIES {
-            self.entries.remove(0);
-            self.current = self.current.map(|index| index.saturating_sub(1));
-        }
-        self.entries.push(item);
-    }
 }
 
 #[cfg(test)]
@@ -133,6 +123,19 @@ mod tests {
         assert_eq!(q.current(), Some(&7));
         q.clear();
         assert!(q.is_empty());
+        assert_eq!(q.current_index(), None);
+        assert_eq!(q.previous(), None);
+        assert!(!q.has_next());
+    }
+
+    #[test]
+    fn set_tracks_restarts_at_the_first_item() {
+        let mut q = queue(&["a", "b", "c"]);
+        q.select(2);
+        q.set_tracks(vec!["d", "e"]);
+        assert_eq!(q.current_index(), Some(0));
+        assert_eq!(q.current(), Some(&"d"));
+        assert!(!q.has_previous());
     }
 
     #[test]
@@ -141,7 +144,9 @@ mod tests {
         q.set_tracks((0..501).collect::<Vec<u32>>());
         // Item tertua (0) dibuang; 500 item terbaru tersisa.
         assert_eq!(q.current(), Some(&1));
+        assert_eq!(q.select(500), None);
         assert_eq!(q.select(499), Some(499));
         assert_eq!(q.current(), Some(&500));
+        assert!(!q.has_next());
     }
 }
