@@ -1,25 +1,13 @@
 //! State aplikasi dan transisi perintah, terpisah dari tampilan Rune.
 
+use crate::job::{Answer, Pending, take, worker};
 use crate::music::{self, Track};
 #[cfg(windows)]
 use crate::windows::Player;
 #[cfg(not(windows))]
 use rune::{FileDialogOptions, Player};
 use rune::{FileHandle, MediaSource, MediaStream, PlayerState, TextEdit, Tx};
-use std::{io::Read, sync::mpsc, time::Duration};
-
-pub(crate) type Answer<T> = Result<T, &'static str>;
-pub(crate) type Pending<T> = mpsc::Receiver<Answer<T>>;
-
-pub(crate) fn worker<T: Send + 'static>(
-    run: impl FnOnce() -> Answer<T> + Send + 'static,
-) -> Pending<T> {
-    let (send, receive) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = send.send(run());
-    });
-    receive
-}
+use std::{io::Read, time::Duration};
 
 pub(crate) fn local(file: FileHandle) -> Answer<MediaSource> {
     if let Some(path) = file.path() {
@@ -152,16 +140,6 @@ impl State {
         self.player = None;
         self.loading = Some(worker(move || music::resolve(t)));
     }
-}
-
-fn take<T>(job: &mut Option<Pending<T>>) -> Option<Answer<T>> {
-    let result = match job.as_ref()?.try_recv() {
-        Ok(v) => v,
-        Err(mpsc::TryRecvError::Empty) => return None,
-        Err(_) => Err("Proses terhenti. Coba lagi."),
-    };
-    *job = None;
-    Some(result)
 }
 
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
