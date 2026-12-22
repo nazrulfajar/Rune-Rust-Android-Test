@@ -130,7 +130,7 @@ jobs:
         shell: pwsh
         run: |
           $tests = cargo test --release --locked --lib --no-run --message-format=json |
-            ConvertFrom-Json | Where-Object { $_.profile.test -and $_.executable -and $_.target.name -eq 'voidwave' }
+            ConvertFrom-Json | Where-Object { $_.profile.test -and $_.executable -and $_.target.name -eq 'voidwave_sources' }
           if ($LASTEXITCODE -ne 0 -or @($tests).Count -ne 1) { throw 'Expected one test executable' }
           Copy-Item $tests.executable Voidwave-tests.exe
       - uses: actions/upload-artifact@v6
@@ -149,7 +149,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: Music-probe
-      - run: .\Voidwave-tests.exe --ignored --exact music::tests::live_audio
+      - run: .\Voidwave-tests.exe --ignored --exact tests::live_audio
   android7:
     needs: build
     runs-on: ubuntu-24.04

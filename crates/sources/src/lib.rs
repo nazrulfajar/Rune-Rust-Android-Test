@@ -23,7 +23,10 @@ pub struct Track {
 }
 
 impl Track {
-    /// Membuat track dari metadata sumber; id adalah identitas sumber yang stabil.
+    /// Membuat track dari metadata sumber.
+    ///
+    /// Urutan argumen: judul, artis, id. Id adalah identitas sumber yang stabil
+    /// (11 karakter alfanumerik, '_' atau '-'), bukan URL.
     pub fn new(title: impl Into<String>, artist: impl Into<String>, id: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -32,6 +35,7 @@ impl Track {
         }
     }
 
+    /// Halaman resmi YouTube Music untuk track ini.
     pub fn link(&self) -> String {
         format!("https://music.youtube.com/watch?v={}", self.id)
     }
@@ -46,6 +50,7 @@ fn client() -> Agent {
         .into()
 }
 
+/// Mencari lagu di YouTube Music; maksimum 30 hasil unik.
 pub fn search(query: &str) -> Answer<Vec<Track>> {
     let today = time::OffsetDateTime::now_utc();
     let version = format!(
@@ -176,6 +181,7 @@ fn playable(data: &Value) -> Answer<(String, u64)> {
     }
 }
 
+/// Menyelesaikan track menjadi sumber audio siap putar.
 pub fn resolve(t: Track) -> Answer<MediaSource> {
     let agent = client();
     let raw = request(|| {
