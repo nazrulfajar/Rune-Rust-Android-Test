@@ -417,7 +417,7 @@ mod tests {
         };
         let mut state = crate::state::State::default();
         state.title = t.title.clone();
-        state.queue = vec![t.clone(), t];
+        state.queue.set_tracks(vec![t.clone(), t]);
         state.detail = LOGIN.into();
         let mut rt = rune::Runtime::new(
             state,
@@ -430,7 +430,7 @@ mod tests {
             assert!(rt.find(key).is_some(), "missing {key}");
         }
         assert!(rt.state.player.is_none());
-        assert_eq!(rt.state.index, 0);
+        assert_eq!(rt.state.queue.current_index(), Some(0));
     }
 
     #[test]

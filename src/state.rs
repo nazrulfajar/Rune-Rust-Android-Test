@@ -2,6 +2,7 @@
 
 use crate::job::{Answer, Pending, take, worker};
 use crate::music::{self, Track};
+use crate::queue::Queue;
 #[cfg(windows)]
 use crate::windows::Player;
 #[cfg(not(windows))]
@@ -58,7 +59,6 @@ fn picked(s: &mut State, result: Answer<Option<FileHandle>>) {
     match result {
         Ok(Some(file)) => {
             s.queue.clear();
-            s.index = 0;
             s.detail = "File lokal".into();
             s.title = file.name().to_owned();
             s.player = None;
@@ -81,8 +81,7 @@ pub(crate) struct State {
     pub(crate) player: Option<Player>,
     pub(crate) title: String,
     pub(crate) detail: String,
-    pub(crate) queue: Vec<Track>,
-    pub(crate) index: usize,
+    pub(crate) queue: Queue<Track>,
     pub(crate) ended: bool,
 }
 
@@ -111,7 +110,6 @@ impl State {
             self.message.clear();
             self.results.clear();
             self.queue.clear();
-            self.index = 0;
             self.player = None;
             self.title = url.host_str().unwrap_or("Streaming").to_string();
             self.detail = "Audio HTTPS".into();
@@ -127,14 +125,34 @@ impl State {
         self.searching = Some(worker(move || music::search(&q)));
     }
 
+    pub(crate) fn play_next(&mut self) {
+        if self.loading.is_some() {
+            return;
+        }
+        if let Some(index) = self.queue.advance() {
+            self.play(index);
+        }
+    }
+
+    pub(crate) fn play_previous(&mut self) {
+        if self.loading.is_some() {
+            return;
+        }
+        if let Some(index) = self.queue.previous() {
+            self.play(index);
+        }
+    }
+
     pub(crate) fn play(&mut self, index: usize) {
         if self.loading.is_some() {
             return;
         }
-        let Some(t) = self.queue.get(index).cloned() else {
+        if self.queue.select(index).is_none() {
+            return;
+        }
+        let Some(t) = self.queue.current().cloned() else {
             return;
         };
-        self.index = index;
         self.title = t.title.clone();
         self.detail = t.artist.clone();
         self.player = None;
@@ -179,7 +197,7 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
         match p.state() {
             PlayerState::Ended if !s.ended => {
                 s.ended = true;
-                s.play(s.index + 1);
+                s.play_next();
                 changed = true;
             }
             PlayerState::Loading | PlayerState::Playing => {

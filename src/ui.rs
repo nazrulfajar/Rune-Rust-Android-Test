@@ -138,7 +138,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .label(t.title.clone())
                     .on_press(move |s: &mut State| {
                         if s.loading.is_none() {
-                            s.queue = s.results.clone();
+                            s.queue.set_tracks(s.results.clone());
                             s.play(i);
                         }
                     })
@@ -209,20 +209,24 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             let mut recovery = row().gap(8.).w_full().child(
                 button("Coba lagi", false)
                     .key("retry")
-                    .on_press(|s: &mut State| s.play(s.index)),
+                    .on_press(|s: &mut State| {
+                        if let Some(index) = s.queue.current_index() {
+                            s.play(index);
+                        }
+                    }),
             );
-            if s.index + 1 < s.queue.len() {
+            if s.queue.has_next() {
                 recovery = recovery.child(
                     button("Lewati", false)
                         .key("skip")
-                        .on_press(|s: &mut State| s.play(s.index + 1)),
+                        .on_press(|s: &mut State| s.play_next()),
                 );
             }
             deck = deck.child(recovery).child(
                 button("Buka di YouTube Music", true)
                     .key("official")
                     .on_press(|s: &mut State, tx: &mut Tx| {
-                        if let Some(t) = s.queue.get(s.index) {
+                        if let Some(t) = s.queue.current() {
                             if tx.open_url(&t.link()).is_err() {
                                 s.detail = "Tidak bisa membuka tautan.".into();
                             }
@@ -251,11 +255,11 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .child(text(clock(duration)).font(type_::LABEL).color(subtle)),
             );
             let mut controls = row().w_full().center().gap(6.);
-            if s.index > 0 {
+            if s.queue.has_previous() {
                 controls = controls.child(
                     button("‹", false)
                         .label("Lagu sebelumnya")
-                        .on_press(|s: &mut State| s.play(s.index.saturating_sub(1))),
+                        .on_press(|s: &mut State| s.play_previous()),
                 );
             }
             controls =
@@ -291,11 +295,11 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                             }
                         },
                     ));
-            if s.index + 1 < s.queue.len() {
+            if s.queue.has_next() {
                 controls = controls.child(
                     button("›", false)
                         .label("Lagu berikutnya")
-                        .on_press(|s: &mut State| s.play(s.index + 1)),
+                        .on_press(|s: &mut State| s.play_next()),
                 );
             }
             deck = deck.child(controls);

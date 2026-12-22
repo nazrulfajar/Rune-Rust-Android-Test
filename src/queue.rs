@@ -1,0 +1,138 @@
+//! Antrean putar: urutan item, posisi aktif, dan batas ukuran.
+//!
+//! Identitas kemunculan, origin auto/user, repeat, shuffle dan snapshot
+//! ditambahkan saat ada konsumen yang membacanya (enqueue atau storage).
+
+const MAX_ENTRIES: usize = 500;
+
+#[derive(Default)]
+pub(crate) struct Queue<T> {
+    entries: Vec<T>,
+    current: Option<usize>,
+}
+
+impl<T> Queue<T> {
+    /// Mengganti isi antrean; item pertama menjadi aktif bila ada.
+    pub(crate) fn set_tracks(&mut self, items: Vec<T>) {
+        self.entries.clear();
+        self.current = None;
+        for item in items {
+            self.push(item);
+        }
+        self.current = (!self.entries.is_empty()).then_some(0);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+        self.current = None;
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub(crate) fn current_index(&self) -> Option<usize> {
+        self.current
+    }
+
+    pub(crate) fn current(&self) -> Option<&T> {
+        self.entries.get(self.current?)
+    }
+
+    /// Memilih posisi aktif bila masih dalam batas isi antrean.
+    pub(crate) fn select(&mut self, index: usize) -> Option<usize> {
+        (index < self.entries.len()).then(|| {
+            self.current = Some(index);
+            index
+        })
+    }
+
+    pub(crate) fn has_previous(&self) -> bool {
+        self.current.is_some_and(|index| index > 0)
+    }
+
+    pub(crate) fn has_next(&self) -> bool {
+        self.current.is_some_and(|index| index + 1 < self.entries.len())
+    }
+
+    pub(crate) fn previous(&mut self) -> Option<usize> {
+        let index = self.current?;
+        (index > 0).then(|| {
+            self.current = Some(index - 1);
+            index - 1
+        })
+    }
+
+    pub(crate) fn advance(&mut self) -> Option<usize> {
+        let index = self.current?;
+        (index + 1 < self.entries.len()).then(|| {
+            self.current = Some(index + 1);
+            index + 1
+        })
+    }
+
+    fn push(&mut self, item: T) {
+        if self.entries.len() == MAX_ENTRIES {
+            self.entries.remove(0);
+            self.current = self.current.map(|index| index.saturating_sub(1));
+        }
+        self.entries.push(item);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn queue(items: &[&'static str]) -> Queue<&'static str> {
+        let mut queue = Queue::default();
+        queue.set_tracks(items.to_vec());
+        queue
+    }
+
+    #[test]
+    fn set_selects_the_first_item() {
+        let mut q = queue(&["a", "b"]);
+        assert_eq!(q.current_index(), Some(0));
+        assert_eq!(q.current(), Some(&"a"));
+        assert_eq!(q.select(1), Some(1));
+        assert_eq!(q.current(), Some(&"b"));
+        assert_eq!(q.select(2), None);
+        assert_eq!(q.current(), Some(&"b"));
+    }
+
+    #[test]
+    fn navigation_stops_at_the_edges() {
+        let mut q = queue(&["a", "b"]);
+        assert!(!q.has_previous());
+        assert!(q.has_next());
+        assert_eq!(q.previous(), None);
+        assert_eq!(q.advance(), Some(1));
+        assert!(!q.has_next());
+        assert_eq!(q.advance(), None);
+        assert_eq!(q.previous(), Some(0));
+    }
+
+    #[test]
+    fn empty_queue_has_no_current() {
+        let mut q = Queue::<u8>::default();
+        assert!(q.is_empty());
+        assert_eq!(q.current(), None);
+        assert_eq!(q.advance(), None);
+        assert_eq!(q.select(0), None);
+        q.set_tracks(vec![7]);
+        assert_eq!(q.current(), Some(&7));
+        q.clear();
+        assert!(q.is_empty());
+    }
+
+    #[test]
+    fn cap_keeps_the_newest_entries() {
+        let mut q = Queue::default();
+        q.set_tracks((0..501).collect::<Vec<u32>>());
+        // Item tertua (0) dibuang; 500 item terbaru tersisa.
+        assert_eq!(q.current(), Some(&1));
+        assert_eq!(q.select(499), Some(499));
+        assert_eq!(q.current(), Some(&500));
+    }
+}
