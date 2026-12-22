@@ -37,7 +37,7 @@ Windows menjalankan pengujian Rust; Android memeriksa tanda tangan APK; macOS me
 - `src/ui.rs`: tampilan Rune.
 - `crates/core/src/queue.rs`: model antrean murni (urutan, posisi aktif, batas 500).
 - `crates/core/src/job.rs`: pekerjaan latar (channel, worker, pengambilan hasil).
-- `src/music.rs`: pencarian, pemilihan stream, serta pembacaan data audio per blok 256 KiB.
+- `crates/sources/src/lib.rs`: pencarian, pemilihan stream, serta pembacaan data audio per blok 256 KiB.
 - `src/windows.rs`: backend audio Rodio untuk Windows.
 - `src/main.rs`: titik masuk desktop dan iOS. Android memakai `rune::android_main!` dan `AndroidManifest.xml`.
 - `.github/workflows/native.yml`: build, verifikasi, dan publikasi. Jika memperbarui Rune, samakan revisi pada `Cargo.toml` dan checkout host native di workflow, kemudian perbarui `Cargo.lock`.

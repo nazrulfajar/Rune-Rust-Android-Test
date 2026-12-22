@@ -2205,16 +2205,26 @@ dependencies = [
  "rfd",
  "rodio",
  "rune",
+ "url",
+ "voidwave-core",
+ "voidwave-sources",
+]
+
+[[package]]
+name = "voidwave-core"
+version = "0.1.0"
+
+[[package]]
+name = "voidwave-sources"
+version = "0.1.0"
+dependencies = [
+ "rune",
  "serde_json",
  "time",
  "ureq",
  "url",
  "voidwave-core",
 ]
-
-[[package]]
-name = "voidwave-core"
-version = "0.1.0"
 
 [[package]]
 name = "walkdir"
