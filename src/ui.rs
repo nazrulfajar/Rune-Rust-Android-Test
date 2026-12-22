@@ -1,6 +1,6 @@
 //! Penyusunan tampilan Rune dari State. Tanpa logika pemutaran.
 
-use crate::state::{pick, State};
+use crate::state::{State, pick};
 use rune::tok::type_;
 use rune::{Cx, El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, hex, row, text, text_input};
 

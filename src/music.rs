@@ -419,7 +419,12 @@ mod tests {
         state.title = t.title.clone();
         state.queue = vec![t.clone(), t];
         state.detail = LOGIN.into();
-        let mut rt = rune::Runtime::new(state, crate::ui::view, (360., 740.), rune::Env::new(true, 2.));
+        let mut rt = rune::Runtime::new(
+            state,
+            crate::ui::view,
+            (360., 740.),
+            rune::Env::new(true, 2.),
+        );
         rt.frame(0.);
         for key in ["official", "skip", "retry"] {
             assert!(rt.find(key).is_some(), "missing {key}");

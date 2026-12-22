@@ -1,5 +1,5 @@
 // Only the emulator job compiles this fixture. Use the normal import and player paths.
-use crate::state::{local, worker, State};
+use crate::state::{State, local, worker};
 use rune::{FileHandle, Player};
 
 pub(super) fn init() -> State {
