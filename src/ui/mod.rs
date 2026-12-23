@@ -32,6 +32,16 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             // Hanya mungkin setelah jendela ponsel diperlebar saat pemutar terbuka.
             Route::Player => screens::home(s, &theme, layout),
         };
+        let content = if layout == Layout::Wide {
+            row()
+                .w_full()
+                .grow(1.)
+                .min_h(0.)
+                .justify_center()
+                .child(content.max_w(1200.))
+        } else {
+            content
+        };
         let content = if !layout.is_mobile() && s.queue_open {
             row()
                 .w_full()

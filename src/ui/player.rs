@@ -102,13 +102,14 @@ fn transport(s: &State, t: &Theme, compact: bool) -> El {
         .child(back)
         .child(play)
         .child(forward);
-    let sides = row()
-        .w_full()
-        .items_center()
-        .child(row().grow(1.).justify_end().child(previous))
-        .child(row().grow(1.).justify_start().child(next));
     if compact {
-        col().w_full().gap(8.).child(center).child(sides)
+        col().w_full().gap(8.).child(center).child(
+            row()
+                .w_full()
+                .items_center()
+                .child(row().grow(1.).justify_end().child(previous))
+                .child(row().grow(1.).justify_start().child(next)),
+        )
     } else {
         row()
             .w_full()
@@ -333,57 +334,8 @@ pub(crate) fn screen(s: &State, t: &Theme, width: f32) -> El {
         .h_full()
         .padding(16.)
         .gap(16.)
-        .child(
-            row()
-                .w_full()
-                .items_center()
-                .gap(8.)
-                .child(
-                    el().size(48., 48.)
-                        .radius(900.)
-                        .center()
-                        .focusable(true)
-                        .label("Kembali")
-                        .border(1., t.edge)
-                        .key("player-back")
-                        .on_press(|s: &mut State| s.back())
-                        .child(text("‹").font(theme::track()).color(t.ink)),
-                )
-                .child(
-                    text("Pemutar")
-                        .font(theme::emphasis())
-                        .color(t.ink)
-                        .grow(1.),
-                )
-                .child(queue_button(s, t)),
-        )
-        .child(
-            col()
-                .w_full()
-                .grow(1.)
-                .shrink()
-                .min_h(0.)
-                .radius(12.)
-                .border(1., t.edge)
-                .center()
-                .gap(16.)
-                .padding(16.)
-                .child(big_wave(&s.title, t))
-                .child(
-                    text(s.title.clone())
-                        .font(theme::track())
-                        .color(t.ink)
-                        .truncate()
-                        .w_full(),
-                )
-                .child(
-                    text(info(s))
-                        .font(theme::label())
-                        .color(t.muted)
-                        .truncate()
-                        .w_full(),
-                ),
-        )
+        .child(screen_header(s, t))
+        .child(artwork(s, t))
         .child(progress(s, t, 4.))
         .child(transport(s, t, width < 480.))
         .child(recovery(s, t));
@@ -403,4 +355,57 @@ pub(crate) fn screen(s: &State, t: &Theme, width: f32) -> El {
         );
     }
     page
+}
+
+fn screen_header(s: &State, t: &Theme) -> El {
+    row()
+        .w_full()
+        .items_center()
+        .gap(8.)
+        .child(
+            el().size(48., 48.)
+                .radius(900.)
+                .center()
+                .focusable(true)
+                .label("Kembali")
+                .border(1., t.edge)
+                .key("player-back")
+                .on_press(|s: &mut State| s.back())
+                .child(text("‹").font(theme::track()).color(t.ink)),
+        )
+        .child(
+            text("Pemutar")
+                .font(theme::emphasis())
+                .color(t.ink)
+                .grow(1.),
+        )
+        .child(queue_button(s, t))
+}
+
+fn artwork(s: &State, t: &Theme) -> El {
+    col()
+        .w_full()
+        .grow(1.)
+        .shrink()
+        .min_h(0.)
+        .radius(12.)
+        .border(1., t.edge)
+        .center()
+        .gap(16.)
+        .padding(16.)
+        .child(big_wave(&s.title, t))
+        .child(
+            text(s.title.clone())
+                .font(theme::track())
+                .color(t.ink)
+                .truncate()
+                .w_full(),
+        )
+        .child(
+            text(info(s))
+                .font(theme::label())
+                .color(t.muted)
+                .truncate()
+                .w_full(),
+        )
 }

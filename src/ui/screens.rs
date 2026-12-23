@@ -13,7 +13,7 @@ fn page(layout: Layout) -> El {
         Layout::Medium => 24.,
         Layout::Wide => 32.,
     };
-    let page = col()
+    col()
         .w_full()
         .grow(1.)
         .shrink()
@@ -22,12 +22,7 @@ fn page(layout: Layout) -> El {
         .gap(16.)
         .scroll(ScrollSpec {
             stick_bottom: false,
-        });
-    if layout == Layout::Wide {
-        page.max_w(1200.).self_center()
-    } else {
-        page
-    }
+        })
 }
 
 pub(crate) fn home(_: &State, t: &Theme, layout: Layout) -> El {
