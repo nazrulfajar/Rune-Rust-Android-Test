@@ -1,9 +1,12 @@
-//! Permukaan pemutar: bar desktop, mini player, layar penuh, dan antrean.
+//! Permukaan pemutar: bar desktop, mini player, layar penuh, dan panel antrean.
+//! Acuan Voidwave-Apple: 2067/2106 desktop (bilah 88 radius 30, panel 352),
+//! 2085/2095/2130 mobile, 1233 rail; komponen 1205/1206/1207/1211/1197.
 
-use super::controls::{pill, queue_row};
+use super::controls::pill;
 use super::theme::{self, Theme};
 use crate::state::{Route, State};
-use rune::{El, LiveRegion, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, LiveRegion, ScrollSpec, Tx, col, el, hex, row, text};
+use voidwave_sources::Track;
 
 fn clock(t: f64) -> String {
     let seconds = t.max(0.) as u64;
@@ -17,7 +20,7 @@ fn clock(t: f64) -> String {
 
 fn info(s: &State) -> String {
     if s.loading.is_some() {
-        "Menyiapkan audio…".to_owned()
+        "Menyiapkan audio\u{2026}".to_owned()
     } else {
         s.detail.clone()
     }
@@ -32,20 +35,21 @@ fn detail_color(s: &State, t: &Theme) -> rune::Color {
     }
 }
 
-fn title_block(s: &State, t: &Theme) -> El {
+/// Judul dan keterangan satu lagu. Gaya mengikuti permukaan tempat ia dipakai.
+fn identity(s: &State, t: &Theme, title: rune::TextStyle, meta: rune::TextStyle) -> El {
     col()
         .shrink()
         .gap(2.)
         .child(
             text(s.title.clone())
-                .font(theme::emphasis())
+                .font(title)
                 .color(t.ink)
                 .live_region(LiveRegion::Polite)
                 .truncate(),
         )
         .child(
             text(info(s))
-                .font(theme::label())
+                .font(meta)
                 .color(detail_color(s, t))
                 .live_region(LiveRegion::Polite)
                 .truncate(),
@@ -58,7 +62,33 @@ fn played_fraction(time: f64, duration: Option<f64>) -> f32 {
         .unwrap_or(0.)
 }
 
-fn progress(s: &State, t: &Theme) -> El {
+/// Warna permukaan melayang desain (#28282a/#2a3030) di luar token tema.
+fn bar_surface(t: &Theme) -> rune::Color {
+    hex("#28282a").unwrap_or(t.control)
+}
+
+fn mini_surface(t: &Theme) -> rune::Color {
+    hex("#2a3030").unwrap_or(t.bar)
+}
+
+/// Garis posisi tanpa interaksi; bilah geser hanya ada di layar penuh.
+fn progress_track(played: f32, height: f32, track_color: rune::Color, t: &Theme) -> El {
+    row()
+        .w_full()
+        .h(height)
+        .radius(height / 2.)
+        .fill(track_color)
+        .child(
+            el().h_full()
+                .grow(played)
+                .radius(height / 2.)
+                .fill(t.primary),
+        )
+        .child(el().h_full().grow(1. - played))
+}
+
+/// Waktu dan posisi 4 unit untuk bilah bawah; teks 13/500 muted.
+fn position_line(s: &State, t: &Theme) -> El {
     let Some(p) = &s.player else {
         return el().hidden(true);
     };
@@ -69,37 +99,715 @@ fn progress(s: &State, t: &Theme) -> El {
         .gap(8.)
         .items_center()
         .child(text(clock(p.time())).font(theme::caption()).color(t.muted))
+        .child(progress_track(played, 4., t.bronze, t).grow(1.))
         .child(
-            row()
-                .grow(1.)
-                .h(4.)
-                .radius(2.)
-                .fill(t.bronze)
-                .child(el().h_full().grow(played).radius(2.).fill(t.primary))
-                .child(el().h_full().grow(1. - played)),
-        )
-        .child(
-            text(total.map(clock).unwrap_or_else(|| "–:––".to_owned()))
-                .font(theme::caption())
-                .color(t.muted),
+            text(
+                total
+                    .map(clock)
+                    .unwrap_or_else(|| "\u{2013}:\u{2013}\u{2013}".to_owned()),
+            )
+            .font(theme::caption())
+            .color(t.muted),
         )
 }
 
-/// Bilah geser dengan area sentuh 48 unit; ketuk, seret, atau panah untuk seek.
+/// Penanda audio kecil: lima ketukan seperti "Status lagu" di desain.
+fn meter(playing: bool, t: &Theme) -> El {
+    let mut bars = row().items_end().gap(1.);
+    for h in [10., 18., 7., 14., 9.] {
+        bars = bars.child(
+            el().w(3.)
+                .h(if playing { h } else { 4. })
+                .radius(1.)
+                .fill(if playing { t.primary } else { t.ash }),
+        );
+    }
+    bars
+}
+
+fn status(s: &State, t: &Theme) -> El {
+    let Some(p) = &s.player else {
+        return el().hidden(true);
+    };
+    let playing = p.is_playing();
+    row().items_center().gap(8.).child(meter(playing, t)).child(
+        text(if playing { "Diputar" } else { "Dijeda" })
+            .font(theme::caption())
+            .color(if playing { t.highlight } else { t.ink }),
+    )
+}
+
+fn cover_wave(seed: &str, size: f32, t: &Theme) -> El {
+    let (bars, bar_w, gap) = if size >= 200. {
+        (15, 6., 6.)
+    } else if size >= 70. {
+        (9, 3., 3.)
+    } else {
+        (5, 3., 2.)
+    };
+    let mut wave = row().items_center().gap(gap);
+    for i in 0..bars {
+        let h = if size >= 200. {
+            24. + ((i * 7 + seed.len() * 3) % 6) as f32 * 10.
+        } else {
+            6. + ((i * 7 + seed.len() * 3) % 5) as f32 * 4.
+        };
+        wave = wave.child(
+            el().w(bar_w)
+                .h(h.min(size * 0.6))
+                .radius(bar_w / 2.)
+                .fill(if i == bars / 2 { t.coral } else { t.primary }),
+        );
+    }
+    wave
+}
+
+/// Sampul tanpa aset gambar: bidang gelap motif gelombang, seperti pola layar lain.
+fn cover(seed: &str, t: &Theme, size: f32) -> El {
+    el().size(size, size)
+        .radius(if size >= 120. { 16. } else { 8. })
+        .fill(t.canvas)
+        .border(1., t.edge)
+        .center()
+        .child(cover_wave(seed, size, t))
+}
+
+/// Tombol ikon bulat 48 tanpa latar, seperti set "Tombol ikon" 1205.
+fn round_action(key: &'static str, glyph: &'static str, label: &'static str, t: &Theme) -> El {
+    el().key(key)
+        .size(48., 48.)
+        .radius(900.)
+        .center()
+        .focusable(true)
+        .label(label)
+        .child(text(glyph).font(theme::track()).color(t.ink))
+}
+
+fn prev_button(s: &State, t: &Theme) -> El {
+    if s.queue.has_previous() {
+        round_action("prev", "\u{2039}", "Lagu sebelumnya", t)
+            .on_press(|s: &mut State| s.play_previous())
+    } else {
+        el().hidden(true)
+    }
+}
+
+fn next_button(s: &State, t: &Theme) -> El {
+    if s.queue.has_next() {
+        round_action("next", "\u{203a}", "Lagu berikutnya", t)
+            .on_press(|s: &mut State| s.play_next())
+    } else {
+        el().hidden(true)
+    }
+}
+
+/// Putar/jeda terisi set 1206: lingkaran primary, glif canvas.
+fn play_button(s: &State, t: &Theme, size: f32) -> El {
+    let playing = s.player.as_ref().is_some_and(|p| p.is_playing());
+    el().key("toggle")
+        .size(size, size)
+        .radius(900.)
+        .center()
+        .fill(t.primary)
+        .focusable(true)
+        .label(if playing { "Jeda" } else { "Putar" })
+        .on_press(|s: &mut State| s.toggle_playback())
+        .child(
+            text(if playing { "II" } else { "\u{25b6}" })
+                .font(if size >= 64. {
+                    theme::track()
+                } else {
+                    theme::emphasis()
+                })
+                .color(t.canvas),
+        )
+}
+
+/// Di mini player, putar/jeda adalah ikon biasa tanpa latar (frame 2085).
+fn mini_toggle(s: &State, t: &Theme) -> El {
+    let playing = s.player.as_ref().is_some_and(|p| p.is_playing());
+    round_action(
+        "toggle",
+        if playing { "II" } else { "\u{25b6}" },
+        if playing { "Jeda" } else { "Putar" },
+        t,
+    )
+    .on_press(|s: &mut State| s.toggle_playback())
+}
+
+fn seek_button(label: &'static str, seconds: f32, t: &Theme) -> El {
+    el().key(if seconds < 0. { "back10" } else { "forward10" })
+        .size(48., 48.)
+        .radius(900.)
+        .center()
+        .focusable(true)
+        .label(if seconds < 0. {
+            "Mundur 10 detik"
+        } else {
+            "Maju 10 detik"
+        })
+        .on_press(move |s: &mut State| s.seek_by(seconds as f64))
+        .child(text(label).font(theme::caption()).color(t.ink))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Controls {
+    Full,
+    Minimal,
+}
+
+fn transport(s: &State, t: &Theme, controls: Controls, play_size: f32, gap: f32) -> El {
+    if s.player.is_none() {
+        return el().hidden(true);
+    }
+    let full = controls == Controls::Full;
+    row().w_full().items_center().justify_center().child(
+        row()
+            .gap(gap)
+            .items_center()
+            .justify_center()
+            .child(prev_button(s, t))
+            .child(if full {
+                seek_button("-10", -10., t)
+            } else {
+                el().hidden(true)
+            })
+            .child(play_button(s, t, play_size))
+            .child(if full {
+                seek_button("+10", 10., t)
+            } else {
+                el().hidden(true)
+            })
+            .child(next_button(s, t)),
+    )
+}
+
+fn needs_recovery(s: &State) -> bool {
+    s.player.is_none() && s.loading.is_none() && !s.queue.is_empty()
+}
+
+/// "Coba lagi" set 1199: pil control, bukan aksi utama teal.
+fn retry_button(t: &Theme) -> El {
+    pill("Coba lagi", false, t)
+        .key("retry")
+        .label("Coba lagi")
+        .on_press(|s: &mut State| {
+            if let Some(index) = s.queue.current_index() {
+                s.play(index);
+            }
+        })
+}
+
+fn skip_button(t: &Theme) -> El {
+    pill("Lewati", false, t)
+        .key("skip")
+        .on_press(|s: &mut State| s.play_next())
+}
+
+fn official_button(t: &Theme, compact: bool) -> El {
+    pill(
+        if compact {
+            "YouTube Music"
+        } else {
+            "Buka di YouTube Music"
+        },
+        false,
+        t,
+    )
+    .key("official")
+    .label("Buka di YouTube Music")
+    .on_press(|s: &mut State, tx: &mut Tx| {
+        if let Some(track) = s.queue.current()
+            && tx.open_url(&track.link()).is_err()
+        {
+            s.detail = "Tidak bisa membuka tautan.".into();
+        }
+    })
+}
+
+/// Isi panel pemulihan; permukaan (mini/layar) disediakan pemanggil.
+fn recovery_panel(s: &State, t: &Theme) -> El {
+    let mut actions = row()
+        .w_full()
+        .gap(8.)
+        .items_center()
+        .flex_wrap()
+        .child(retry_button(t));
+    if s.queue.has_next() {
+        actions = actions.child(skip_button(t));
+    }
+    actions = actions.child(official_button(t, false));
+    col()
+        .w_full()
+        .gap(12.)
+        .child(identity(s, t, theme::title(), theme::label()))
+        .child(actions)
+}
+
+/// Aksi pemulihan sebaris agar bar desktop tetap ringkas.
+fn recovery_inline(s: &State, t: &Theme, compact: bool) -> El {
+    let mut actions = row().gap(8.).items_center().child(retry_button(t));
+    if s.queue.has_next() {
+        actions = actions.child(skip_button(t));
+    }
+    actions.child(official_button(t, compact))
+}
+
+/// Pil "Panel antrean" 1207 untuk bilah lebar: ikon teks plus status buka/tutup.
+fn queue_toggle_pill(s: &State, t: &Theme) -> El {
+    pill(if s.queue_open { "Tutup" } else { "Antrean" }, false, t)
+        .key("queue-toggle")
+        .label(if s.queue_open {
+            "Tutup antrean"
+        } else {
+            "Buka antrean"
+        })
+        .on_press(|s: &mut State| s.queue_open = !s.queue_open)
+}
+
+/// Tombol ikon antrean 48 untuk rail dan kepala layar penuh.
+fn queue_toggle_round(s: &State, t: &Theme) -> El {
+    el().key("queue-toggle")
+        .size(48., 48.)
+        .radius(900.)
+        .center()
+        .focusable(true)
+        .fill(if s.queue_open { t.primary } else { t.control })
+        .label(if s.queue_open {
+            "Tutup antrean"
+        } else {
+            "Buka antrean"
+        })
+        .on_press(|s: &mut State| s.queue_open = !s.queue_open)
+        .child(
+            text("\u{2261}")
+                .font(theme::track())
+                .color(if s.queue_open { t.canvas } else { t.ink }),
+        )
+}
+
+fn close_button(t: &Theme) -> El {
+    el().key("queue-close")
+        .size(48., 48.)
+        .radius(900.)
+        .center()
+        .fill(t.control)
+        .focusable(true)
+        .label("Tutup antrean")
+        .on_press(|s: &mut State, tx: &mut Tx| {
+            s.queue_open = false;
+            tx.focus("queue-toggle", true);
+        })
+        .child(text("\u{d7}").font(theme::track()).color(t.ink))
+}
+
+fn group_header(label: &'static str, style: rune::TextStyle, t: &Theme) -> El {
+    text(label).font(style).color(t.ink).pt(16.).pb(8.)
+}
+
+/// Baris lagu: nomor, sampul 48, judul/artis, dan garis bawah sejajar teks.
+/// Tinggi mengikuti varian desain (74 panel, 69 lembar ponsel, 64 kartu Berikutnya).
+fn song_row(index: usize, track: &Track, height: f32, t: &Theme) -> El {
+    col()
+        .key(format!("queue-{index}"))
+        .w_full()
+        .focusable(true)
+        .label(format!("{} \u{b7} {}", track.title, track.artist))
+        .on_press(move |s: &mut State| s.play(index))
+        .child(
+            row()
+                .w_full()
+                .h(height - 1.)
+                .items_center()
+                .gap(8.)
+                .child(
+                    el().w(22.).center().child(
+                        text(format!("{:02}", index + 1))
+                            .font(theme::caption())
+                            .color(t.ash),
+                    ),
+                )
+                .child(cover(&track.title, t, 48.))
+                .child(
+                    col()
+                        .grow(1.)
+                        .shrink()
+                        .min_w(0.)
+                        .gap(2.)
+                        .child(
+                            text(track.title.clone())
+                                .font(theme::emphasis())
+                                .color(t.ink)
+                                .truncate(),
+                        )
+                        .child(
+                            text(track.artist.clone())
+                                .font(theme::label())
+                                .color(t.muted)
+                                .truncate(),
+                        ),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .child(el().w(86.))
+                .child(el().h(1.).grow(1.).fill(t.edge)),
+        )
+}
+
+/// Baris sebelum/sesudah lagu aktif; lagu aktif sendiri tampil di kepala daftar.
+fn queue_rows(s: &State, t: &Theme, row_height: f32, header: rune::TextStyle) -> El {
+    let mut rows = col().w_full();
+    if s.queue.is_empty() {
+        return rows.child(
+            text("Antrean kosong.")
+                .font(theme::body())
+                .color(t.muted)
+                .pt(8.),
+        );
+    }
+    let current = s.queue.current_index();
+    let (mut seen_before, mut seen_after) = (false, false);
+    for (index, track) in s.queue.entries().iter().enumerate() {
+        if current == Some(index) {
+            continue;
+        }
+        let before = current.is_some_and(|c| index < c);
+        if before && !seen_before {
+            rows = rows.child(group_header("Sebelumnya", header, t));
+            seen_before = true;
+        }
+        if !before && current.is_some() && !seen_after {
+            rows = rows.child(group_header("Berikutnya", header, t));
+            seen_after = true;
+        }
+        rows = rows.child(song_row(index, track, row_height, t));
+    }
+    if current.is_some_and(|c| c + 1 >= s.queue.len()) {
+        rows = rows.child(
+            text("Tidak ada lagu berikutnya.")
+                .font(theme::caption())
+                .color(t.ash)
+                .pt(12.),
+        );
+    }
+    rows
+}
+
+fn queue_list(s: &State, t: &Theme, row_height: f32, header: rune::TextStyle) -> El {
+    col()
+        .key("queue-list")
+        .w_full()
+        .grow(1.)
+        .shrink()
+        .min_h(0.)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(queue_rows(s, t, row_height, header))
+}
+
+/// Lagu aktif di kepala panel antrean: status, sampul 72, judul/artis.
+fn current_block(s: &State, t: &Theme) -> El {
+    let Some(index) = s.queue.current_index() else {
+        return el().hidden(true);
+    };
+    let Some(track) = s.queue.current() else {
+        return el().hidden(true);
+    };
+    col().w_full().gap(8.).child(status(s, t)).child(
+        row()
+            .key(format!("queue-{index}"))
+            .w_full()
+            .gap(16.)
+            .items_center()
+            .focusable(true)
+            .label(format!("{} \u{b7} {}", track.title, track.artist))
+            .on_press(move |s: &mut State| s.play(index))
+            .child(cover(&track.title, t, 72.))
+            .child(
+                col()
+                    .grow(1.)
+                    .shrink()
+                    .min_w(0.)
+                    .gap(2.)
+                    .child(
+                        text(track.title.clone())
+                            .font(theme::title())
+                            .color(t.ink)
+                            .truncate(),
+                    )
+                    .child(
+                        text(track.artist.clone())
+                            .font(theme::label())
+                            .color(t.muted)
+                            .truncate(),
+                    ),
+            ),
+    )
+}
+
+/// Panel antrean 352 di kanan layar lebar (frame 2106), hanya dirender Wide.
+pub(crate) fn queue_panel(s: &State, t: &Theme) -> El {
+    row()
+        .w(352.)
+        .h_full()
+        .min_h(0.)
+        .child(el().w(1.).h_full().fill(t.edge))
+        .child(
+            col()
+                .w(351.)
+                .h_full()
+                .min_h(0.)
+                .fill(t.bar)
+                .px(24.)
+                .pt(20.)
+                .gap(16.)
+                .child(
+                    row()
+                        .w_full()
+                        .items_center()
+                        .gap(8.)
+                        .child(
+                            text("Antrean")
+                                .font(theme::display())
+                                .color(t.ink)
+                                .grow(1.)
+                                .truncate(),
+                        )
+                        .child(close_button(t)),
+                )
+                .child(current_block(s, t))
+                .child(el().w_full().h(1.).fill(t.edge))
+                .child(queue_list(s, t, 74., theme::mood())),
+        )
+}
+
+/// Bar pemutar bawah 88 radius 30 untuk desktop dan rail (frame 2067/1233).
+/// Transport di tengah; panel bawah hanya menampilkan posisi, bukan slider.
+pub(crate) fn bar(s: &State, t: &Theme, width: f32) -> El {
+    if s.title.is_empty() {
+        return el().hidden(true);
+    }
+    let wide = width >= 960.;
+    let title_style = if wide { theme::track() } else { theme::title() };
+    let main = if needs_recovery(s) {
+        row()
+            .w_full()
+            .h_full()
+            .px(20.)
+            .gap(16.)
+            .items_center()
+            .child(
+                identity(s, t, title_style, theme::label())
+                    .grow(1.)
+                    .shrink()
+                    .min_w(0.),
+            )
+            .child(recovery_inline(s, t, !wide))
+    } else {
+        let mut line = row()
+            .w_full()
+            .h_full()
+            .px(20.)
+            .gap(16.)
+            .items_center()
+            .child(
+                identity(s, t, title_style, theme::label())
+                    .grow(1.)
+                    .shrink()
+                    .min_w(0.),
+            );
+        if s.player.is_some() {
+            let center_w = if wide {
+                524.
+            } else if width >= 720. {
+                286.
+            } else {
+                240.
+            };
+            line = line.child(
+                col()
+                    .w(center_w)
+                    .gap(6.)
+                    .child(transport(
+                        s,
+                        t,
+                        if width >= 720. {
+                            Controls::Full
+                        } else {
+                            Controls::Minimal
+                        },
+                        48.,
+                        if wide { 16. } else { 8. },
+                    ))
+                    .child(position_line(s, t)),
+            );
+        }
+        line.child(if wide {
+            queue_toggle_pill(s, t)
+        } else {
+            queue_toggle_round(s, t)
+        })
+    };
+    col().w_full().px(12.).pb(6.).child(
+        col()
+            .w_full()
+            .h(88.)
+            .radius(30.)
+            .fill(bar_surface(t))
+            .child(main),
+    )
+}
+
+/// Mini player ponsel 64 radius 20 tepat di atas tab (frame 2085, set 1211),
+/// atau panel pemulihan saat gagal.
+pub(crate) fn mini(s: &State, t: &Theme) -> El {
+    if s.title.is_empty() {
+        return el().hidden(true);
+    }
+    if needs_recovery(s) {
+        return col().w_full().px(16.).pb(10.).child(
+            col()
+                .w_full()
+                .radius(20.)
+                .fill(mini_surface(t))
+                .padding(16.)
+                .child(recovery_panel(s, t)),
+        );
+    }
+    let mut buttons = row().items_center();
+    if s.player.is_some() {
+        buttons = buttons
+            .child(prev_button(s, t))
+            .child(mini_toggle(s, t))
+            .child(next_button(s, t));
+    }
+    let mut surface = col().w_full().radius(20.).fill(mini_surface(t)).child(
+        row()
+            .w_full()
+            .h(61.)
+            .pl(8.)
+            .pr(6.)
+            .gap(10.)
+            .items_center()
+            .child(cover(&s.title, t, 48.))
+            .child(
+                row()
+                    .key("player-open")
+                    .grow(1.)
+                    .shrink()
+                    .min_w(0.)
+                    .items_center()
+                    .gap(8.)
+                    .focusable(true)
+                    .label(format!("Buka pemutar: {}", s.title))
+                    .on_press(|s: &mut State| s.go(Route::Player))
+                    .child(
+                        identity(s, t, theme::title(), theme::label())
+                            .grow(1.)
+                            .shrink()
+                            .min_w(0.),
+                    )
+                    .child(text("\u{203a}").font(theme::track()).color(t.muted)),
+            )
+            .child(buttons),
+    );
+    if let Some(p) = &s.player {
+        surface = surface.child(row().w_full().h(3.).px(20.).child(progress_track(
+            played_fraction(p.time(), p.duration()),
+            3.,
+            t.ink,
+            t,
+        )));
+    }
+    col().w_full().px(16.).pb(10.).child(surface)
+}
+
+fn sheet_handle(t: &Theme) -> El {
+    row()
+        .w_full()
+        .justify_center()
+        .pb(4.)
+        .child(el().w(48.).h(5.).radius(3.).fill(t.ink))
+}
+
+fn screen_header(s: &State, t: &Theme, title: &'static str) -> El {
+    row()
+        .w_full()
+        .h(48.)
+        .items_center()
+        .gap(8.)
+        .child(
+            el().size(48., 48.)
+                .radius(900.)
+                .center()
+                .fill(t.control)
+                .focusable(true)
+                .label("Kembali")
+                .key("player-back")
+                .on_press(|s: &mut State, tx: &mut Tx| {
+                    let opener = if s.back_stack.last() == Some(&Route::Library) {
+                        "open-queue"
+                    } else {
+                        "player-open"
+                    };
+                    s.back();
+                    tx.focus(opener, true);
+                })
+                .child(text("\u{2193}").font(theme::track()).color(t.ink)),
+        )
+        .child(
+            row()
+                .grow(1.)
+                .justify_center()
+                .child(text(title).font(theme::title()).color(t.ink)),
+        )
+        .child(queue_toggle_round(s, t))
+}
+
+fn now_title(s: &State, t: &Theme) -> El {
+    row()
+        .w_full()
+        .gap(12.)
+        .items_center()
+        .child(
+            col()
+                .grow(1.)
+                .shrink()
+                .gap(4.)
+                .child(
+                    text(s.title.clone())
+                        .font(theme::display())
+                        .color(t.ink)
+                        .live_region(LiveRegion::Polite)
+                        .max_lines(2),
+                )
+                .child(
+                    text(info(s))
+                        .font(theme::body())
+                        .color(detail_color(s, t))
+                        .live_region(LiveRegion::Polite)
+                        .truncate(),
+                ),
+        )
+        .child(status(s, t))
+}
+
+/// Bilah geser interaktif satu-satunya: area sentuh 48, nilai 0..1, ketuk/seret/panah.
 fn seek_bar(s: &State, t: &Theme) -> El {
     let Some(p) = &s.player else {
         return el().hidden(true);
     };
     let total = p.duration();
     let played = played_fraction(p.time(), total);
-    row()
+    col()
         .w_full()
-        .gap(8.)
-        .items_center()
-        .child(text(clock(p.time())).font(theme::caption()).color(t.muted))
+        .gap(2.)
         .child(
             el().key("seek")
-                .grow(1.)
+                .w_full()
                 .h(48.)
                 .items_center()
                 .focusable(true)
@@ -123,446 +831,194 @@ fn seek_bar(s: &State, t: &Theme) -> El {
                     }
                 })
                 .child(
-                    row()
-                        .w_full()
+                    el().w_full()
                         .h(4.)
-                        .radius(2.)
-                        .fill(t.bronze)
-                        .child(el().h_full().grow(played).radius(2.).fill(t.primary))
-                        .child(el().h_full().grow(1. - played)),
+                        .child(el().h_full().w_frac(played).radius(2.).fill(t.primary))
+                        .child(
+                            el().absolute(0., -5.)
+                                .left_frac(played)
+                                .size(14., 14.)
+                                .radius(900.)
+                                .fill(t.primary),
+                        )
+                        .child(
+                            el().absolute(0., 0.)
+                                .left_frac(played)
+                                .right_frac(0.)
+                                .h_full()
+                                .radius(2.)
+                                .fill(t.bronze),
+                        ),
                 ),
         )
         .child(
-            text(total.map(clock).unwrap_or_else(|| "–:––".to_owned()))
-                .font(theme::caption())
-                .color(t.muted),
+            row()
+                .w_full()
+                .justify_between()
+                .child(text(clock(p.time())).font(theme::caption()).color(t.muted))
+                .child(
+                    text(
+                        total
+                            .map(clock)
+                            .unwrap_or_else(|| "\u{2013}:\u{2013}\u{2013}".to_owned()),
+                    )
+                    .font(theme::caption())
+                    .color(t.muted),
+                ),
         )
 }
 
-fn seek_button(label: &'static str, seconds: f32, t: &Theme) -> El {
-    pill(label, false, t)
-        .label(if seconds < 0. {
-            "Mundur 10 detik"
-        } else {
-            "Maju 10 detik"
-        })
-        .key(if seconds < 0. { "back10" } else { "forward10" })
-        .on_press(move |s: &mut State| s.seek_by(seconds as f64))
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Controls {
-    Full,
-    Compact,
-    Minimal,
-}
-
-fn transport(s: &State, t: &Theme, controls: Controls) -> El {
-    let Some(p) = &s.player else {
+/// Kartu "Berikutnya" radius 20 di bawah transport layar penuh (frame 2095).
+fn next_up(s: &State, t: &Theme) -> El {
+    let Some(current) = s.queue.current_index() else {
         return el().hidden(true);
     };
-    let play = pill(if p.is_playing() { "Jeda" } else { "Putar" }, true, t)
-        .key("toggle")
-        .on_press(|s: &mut State| s.toggle_playback());
-    let back = seek_button("−10", -10., t);
-    let forward = seek_button("+10", 10., t);
-    let previous = if s.queue.has_previous() {
-        pill("‹", false, t)
-            .key("prev")
-            .label("Lagu sebelumnya")
-            .on_press(|s: &mut State| s.play_previous())
-    } else {
-        el().hidden(true)
+    let Some(track) = s.queue.entries().get(current + 1) else {
+        return el().hidden(true);
     };
-    let next = if s.queue.has_next() {
-        pill("›", false, t)
-            .key("next")
-            .label("Lagu berikutnya")
-            .on_press(|s: &mut State| s.play_next())
-    } else {
-        el().hidden(true)
-    };
-    match controls {
-        Controls::Full => {
-            let center = row()
-                .gap(8.)
-                .items_center()
-                .child(back)
-                .child(play)
-                .child(forward);
+    col()
+        .w_full()
+        .gap(4.)
+        .padding(16.)
+        .radius(20.)
+        .fill(t.group)
+        .child(
             row()
                 .w_full()
                 .items_center()
-                .child(row().grow(1.).justify_end().child(previous))
-                .child(center)
-                .child(row().grow(1.).justify_start().child(next))
-        }
-        Controls::Compact => {
-            let center = row()
                 .gap(8.)
-                .items_center()
+                .child(text("Berikutnya").font(theme::mood()).color(t.ink).grow(1.))
+                .child(
+                    text(format!("{:02}", current + 2))
+                        .font(theme::caption())
+                        .color(t.ash),
+                ),
+        )
+        .child(song_row(current + 1, track, 64., t))
+}
+
+/// Ukuran putar dan jarak transport layar penuh: 70 di ponsel (frame 2095), 68 desktop (set 1206).
+fn play_size(width: f32) -> (f32, f32) {
+    if width < 360. {
+        (56., 4.)
+    } else if width < 600. {
+        (70., 16.)
+    } else {
+        (68., 12.)
+    }
+}
+
+fn player_page(s: &State, t: &Theme, width: f32) -> El {
+    let padding = if width >= 960. { 32. } else { 16. };
+    let art = (width - 64.).clamp(180., 348.);
+    let (play, gap) = play_size(width);
+    let mut inner = col()
+        .w_full()
+        .max_w(720.)
+        .self_center()
+        .gap(16.)
+        .child(sheet_handle(t))
+        .child(screen_header(s, t, "Pemutar"))
+        .child(
+            row()
+                .w_full()
                 .justify_center()
-                .child(back)
-                .child(play)
-                .child(forward);
-            col().w_full().gap(8.).child(center).child(
-                row()
-                    .w_full()
-                    .items_center()
-                    .child(row().grow(1.).justify_end().child(previous))
-                    .child(row().grow(1.).justify_start().child(next)),
-            )
-        }
-        Controls::Minimal => row()
-            .w_full()
-            .items_center()
-            .child(row().grow(1.).justify_end().child(previous))
-            .child(play)
-            .child(row().grow(1.).justify_start().child(next)),
-    }
-}
-
-fn needs_recovery(s: &State) -> bool {
-    s.player.is_none() && s.loading.is_none() && !s.queue.is_empty()
-}
-
-fn retry_button(t: &Theme) -> El {
-    pill("Coba lagi", false, t)
-        .key("retry")
-        .on_press(|s: &mut State| {
-            if let Some(index) = s.queue.current_index() {
-                s.play(index);
-            }
-        })
-}
-
-fn skip_button(t: &Theme) -> El {
-    pill("Lewati", false, t)
-        .key("skip")
-        .on_press(|s: &mut State| s.play_next())
-}
-
-fn official_button(t: &Theme) -> El {
-    pill("Buka di YouTube Music", true, t)
-        .key("official")
-        .on_press(|s: &mut State, tx: &mut Tx| {
-            if let Some(track) = s.queue.current()
-                && tx.open_url(&track.link()).is_err()
-            {
-                s.detail = "Tidak bisa membuka tautan.".into();
-            }
-        })
-}
-
-/// Panel pemulihan bertumpuk untuk ponsel.
-fn recovery(s: &State, t: &Theme) -> El {
-    if !needs_recovery(s) {
-        return el().hidden(true);
-    }
-    let mut actions = row().gap(8.).w_full().child(retry_button(t));
-    if s.queue.has_next() {
-        actions = actions.child(skip_button(t));
+                .child(cover(&s.title, t, art)),
+        )
+        .child(now_title(s, t))
+        .child(seek_bar(s, t))
+        .child(transport(s, t, Controls::Full, play, gap));
+    if needs_recovery(s) {
+        inner = inner.child(
+            col()
+                .w_full()
+                .radius(16.)
+                .fill(t.bar)
+                .padding(16.)
+                .child(recovery_panel(s, t)),
+        );
+    } else if !s.queue_open {
+        inner = inner.child(next_up(s, t));
     }
     col()
         .w_full()
-        .gap(8.)
-        .child(actions)
-        .child(official_button(t))
-}
-
-/// Aksi pemulihan sebaris agar bar desktop tetap 72–88 unit.
-fn recovery_inline(s: &State, t: &Theme) -> El {
-    let mut actions = row().gap(8.).items_center().child(retry_button(t));
-    if s.queue.has_next() {
-        actions = actions.child(skip_button(t));
-    }
-    actions.child(official_button(t))
-}
-
-fn queue_button(s: &State, t: &Theme) -> El {
-    pill(
-        if s.queue_open {
-            "Tutup antrean"
-        } else {
-            "Antrean"
-        },
-        false,
-        t,
-    )
-    .key("queue-toggle")
-    .on_press(|s: &mut State| s.queue_open = !s.queue_open)
-}
-
-fn queue_rows(s: &State, t: &Theme) -> El {
-    let mut rows = col().w_full().gap(2.);
-    if s.queue.is_empty() {
-        return rows.child(text("Antrean kosong.").font(theme::body()).color(t.muted));
-    }
-    for (index, track) in s.queue.entries().iter().enumerate() {
-        rows = rows.child(queue_row(
-            index,
-            track,
-            s.queue.current_index() == Some(index),
-            t,
-        ));
-    }
-    rows
-}
-
-fn queue_list(s: &State, t: &Theme) -> El {
-    col()
-        .key("queue-list")
-        .w_full()
-        .grow(1.)
-        .shrink()
+        .h_full()
         .min_h(0.)
+        .padding(padding)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .child(queue_rows(s, t))
+        .child(inner)
 }
 
-/// Panel antrean di kanan layar lebar dan tablet.
-pub(crate) fn queue_panel(s: &State, t: &Theme) -> El {
-    row()
+/// Lembar antrean ponsel (frame 2130): kepala ringkas, lalu lembar daftar 69.
+fn queue_screen(s: &State, t: &Theme, width: f32) -> El {
+    let padding = if width >= 960. { 32. } else { 16. };
+    let (play, gap) = play_size(width);
+    col()
+        .w_full()
         .h_full()
-        .child(el().w(1.).h_full().fill(t.edge))
+        .min_h(0.)
+        .padding(padding)
+        .gap(16.)
+        .child(sheet_handle(t))
+        .child(screen_header(s, t, "Antrean"))
         .child(
-            col()
-                .w(340.)
-                .h_full()
-                .min_h(0.)
-                .child(
-                    row()
-                        .w_full()
-                        .h(56.)
-                        .px(16.)
-                        .items_center()
-                        .gap(8.)
-                        .child(
-                            text(format!("Antrean · {}", s.queue.len()))
-                                .font(theme::emphasis())
-                                .color(t.ink)
-                                .grow(1.),
-                        )
-                        .child(pill("Tutup", false, t).key("queue-close").on_press(
-                            |s: &mut State, tx: &mut Tx| {
-                                s.queue_open = false;
-                                tx.focus("queue-toggle", true);
-                            },
-                        )),
-                )
-                .child(el().h(1.).w_full().fill(t.edge))
+            row()
+                .w_full()
+                .gap(16.)
+                .items_center()
+                .child(cover(&s.title, t, 84.))
                 .child(
                     col()
-                        .w_full()
                         .grow(1.)
                         .shrink()
-                        .min_h(0.)
-                        .padding(8.)
-                        .child(queue_list(s, t)),
+                        .gap(4.)
+                        .child(
+                            text(s.title.clone())
+                                .font(theme::track())
+                                .color(t.ink)
+                                .live_region(LiveRegion::Polite)
+                                .truncate(),
+                        )
+                        .child(
+                            text(info(s))
+                                .font(theme::body())
+                                .color(detail_color(s, t))
+                                .live_region(LiveRegion::Polite)
+                                .truncate(),
+                        ),
                 ),
         )
-}
-
-/// Bar pemutar bawah untuk desktop dan tablet.
-pub(crate) fn bar(s: &State, t: &Theme, width: f32) -> El {
-    if s.title.is_empty() {
-        return el().hidden(true);
-    }
-    let main = if needs_recovery(s) {
-        row()
-            .w_full()
-            .py(12.)
-            .px(16.)
-            .gap(16.)
-            .items_center()
-            .child(title_block(s, t).grow(1.))
-            .child(recovery_inline(s, t))
-    } else {
-        let controls = if width < 720. {
-            Controls::Minimal
-        } else {
-            Controls::Full
-        };
-        row()
-            .w_full()
-            .py(10.)
-            .px(16.)
-            .gap(16.)
-            .items_center()
-            .child(title_block(s, t).grow(1.))
-            .child(
-                col()
-                    .w(if width < 720. { 200. } else { 320. })
-                    .gap(4.)
-                    .child(progress(s, t))
-                    .child(transport(s, t, controls)),
-            )
-            .child(queue_button(s, t))
-    };
-    col()
-        .w_full()
-        .child(el().h(1.).w_full().fill(t.edge))
-        .child(main)
-}
-
-/// Mini player ponsel di atas tab bawah, atau panel pemulihan saat gagal.
-pub(crate) fn mini(s: &State, t: &Theme) -> El {
-    if s.title.is_empty() {
-        return el().hidden(true);
-    }
-    if needs_recovery(s) {
-        return col()
-            .w_full()
-            .child(el().h(1.).w_full().fill(t.edge))
-            .child(row().w_full().px(12.).py(8.).gap(8.).child(recovery(s, t)));
-    }
-    let playing = s.player.as_ref().is_some_and(|p| p.is_playing());
-    col()
-        .w_full()
-        .child(el().h(1.).w_full().fill(t.edge))
-        .child(
-            row()
-                .w_full()
-                .h(60.)
-                .px(12.)
-                .gap(8.)
-                .items_center()
-                .child(
-                    row()
-                        .grow(1.)
-                        .shrink()
-                        .items_center()
-                        .gap(8.)
-                        .focusable(true)
-                        .label(format!("Buka pemutar: {}", s.title))
-                        .key("player-open")
-                        .on_press(|s: &mut State| s.go(Route::Player))
-                        .child(title_block(s, t).grow(1.))
-                        .child(text("›").font(theme::track()).color(t.muted)),
-                )
-                .child(
-                    pill(if playing { "Jeda" } else { "Putar" }, true, t)
-                        .key("toggle")
-                        .on_press(|s: &mut State| s.toggle_playback()),
-                ),
-        )
-}
-
-fn big_wave(seed: &str, t: &Theme) -> El {
-    let mut bars = row().items_center().gap(6.);
-    for i in 0..15 {
-        let h = 20. + ((i * 7 + seed.len() * 3) % 6) as f32 * 10.;
-        bars =
-            bars.child(
-                el().w(6.)
-                    .h(h)
-                    .radius(3.)
-                    .fill(if i == 9 { t.coral } else { t.primary }),
-            );
-    }
-    bars
-}
-
-fn screen_header(s: &State, t: &Theme) -> El {
-    row()
-        .w_full()
-        .items_center()
-        .gap(8.)
-        .child(
-            el().size(48., 48.)
-                .radius(900.)
-                .center()
-                .focusable(true)
-                .label("Kembali")
-                .border(1., t.edge)
-                .key("player-back")
-                .on_press(|s: &mut State, tx: &mut Tx| {
-                    let opener = if s.back_stack.last() == Some(&Route::Library) {
-                        "open-queue"
-                    } else {
-                        "player-open"
-                    };
-                    s.back();
-                    tx.focus(opener, true);
-                })
-                .child(text("‹").font(theme::track()).color(t.ink)),
-        )
-        .child(
-            text("Pemutar")
-                .font(theme::emphasis())
-                .color(t.ink)
-                .grow(1.),
-        )
-        .child(queue_button(s, t))
-}
-
-fn artwork(s: &State, t: &Theme) -> El {
-    col()
-        .w_full()
-        .h(260.)
-        .radius(12.)
-        .border(1., t.edge)
-        .center()
-        .gap(16.)
-        .padding(16.)
-        .child(big_wave(&s.title, t))
-        .child(
-            text(s.title.clone())
-                .font(theme::track())
-                .color(t.ink)
-                .live_region(LiveRegion::Polite)
-                .max_lines(2)
-                .w_full(),
-        )
-        .child(
-            text(info(s))
-                .font(theme::label())
-                .color(detail_color(s, t))
-                .live_region(LiveRegion::Polite)
-                .truncate()
-                .w_full(),
-        )
-}
-
-/// Layar pemutar penuh untuk ponsel.
-pub(crate) fn screen(s: &State, t: &Theme, width: f32) -> El {
-    let mut page = col()
-        .w_full()
-        .h_full()
-        .padding(16.)
-        .gap(16.)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(screen_header(s, t))
-        .child(artwork(s, t))
         .child(seek_bar(s, t))
-        .child(transport(
-            s,
-            t,
-            if width < 480. {
-                Controls::Compact
-            } else {
-                Controls::Full
-            },
-        ))
-        .child(recovery(s, t));
-    if s.queue_open {
-        page = page.child(
+        .child(transport(s, t, Controls::Full, play, gap))
+        .child(
             col()
                 .w_full()
-                .gap(8.)
-                .child(
-                    text(format!("Antrean · {}", s.queue.len()))
-                        .font(theme::emphasis())
-                        .color(t.ink),
-                )
-                .child(queue_rows(s, t)),
-        );
+                .grow(1.)
+                .shrink()
+                .min_h(0.)
+                .radius(20.)
+                .fill(t.bar)
+                .padding(20.)
+                .child(queue_list(s, t, 69., theme::track())),
+        )
+}
+
+/// Layar pemutar penuh untuk ponsel dan jendela; antrean Wide menyatu di kanan.
+pub(crate) fn screen(s: &State, t: &Theme, width: f32) -> El {
+    if s.queue_open && width >= 960. {
+        return row()
+            .w_full()
+            .h_full()
+            .min_h(0.)
+            .child(player_page(s, t, width).grow(1.).min_w(0.))
+            .child(queue_panel(s, t));
     }
-    page
+    if s.queue_open {
+        return queue_screen(s, t, width);
+    }
+    player_page(s, t, width)
 }
 
 #[cfg(test)]

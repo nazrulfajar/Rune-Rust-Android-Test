@@ -20,8 +20,8 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     let layout = Layout::for_width(width);
     let content_width = width
         - layout.nav_width()
-        - if s.queue_open && !layout.is_mobile() {
-            341.
+        - if s.queue_open && layout == Layout::Wide {
+            352.
         } else {
             0.
         };
@@ -39,57 +39,50 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             // Rute pemutar selalu dirender penuh di atas, arm ini hanya untuk kelengkapan.
             Route::Player => screens::home(s, &theme, layout, content_width),
         };
-        let content = if layout == Layout::Wide {
-            row()
-                .w_full()
-                .grow(1.)
-                .min_h(0.)
-                .justify_center()
-                .child(content.max_w(1200.))
-        } else {
-            content
-        };
-        let content = if !layout.is_mobile() && s.queue_open {
-            row()
-                .w_full()
-                .grow(1.)
-                .min_h(0.)
-                .child(content)
-                .child(player::queue_panel(s, &theme))
-        } else {
-            content
-        };
-        let surface = if layout.is_mobile() {
-            player::mini(s, &theme)
-        } else {
-            player::bar(s, &theme, width)
-        };
         let main = col()
             .grow(1.)
             .shrink()
             .min_h(0.)
             .child(nav::topbar(s, &theme, layout))
-            .child(content)
-            .child(surface);
+            .child(content);
         match layout {
             Layout::Mobile => col()
                 .w_full()
                 .grow(1.)
                 .min_h(0.)
                 .child(main)
+                .child(player::mini(s, &theme))
                 .child(nav::tabbar(s, &theme)),
-            Layout::Medium => row()
+            Layout::Medium => col()
                 .w_full()
                 .grow(1.)
                 .min_h(0.)
-                .child(nav::rail(s, &theme))
-                .child(main),
-            Layout::Wide => row()
-                .w_full()
-                .grow(1.)
-                .min_h(0.)
-                .child(nav::sidebar(s, &theme))
-                .child(main),
+                .child(
+                    row()
+                        .w_full()
+                        .grow(1.)
+                        .min_h(0.)
+                        .child(nav::rail(s, &theme))
+                        .child(main),
+                )
+                .child(player::bar(s, &theme, width)),
+            Layout::Wide => {
+                let mut stage = row()
+                    .w_full()
+                    .grow(1.)
+                    .min_h(0.)
+                    .child(nav::sidebar(s, &theme))
+                    .child(main);
+                if s.queue_open {
+                    stage = stage.child(player::queue_panel(s, &theme));
+                }
+                col()
+                    .w_full()
+                    .grow(1.)
+                    .min_h(0.)
+                    .child(stage)
+                    .child(player::bar(s, &theme, width))
+            }
         }
     };
     col()

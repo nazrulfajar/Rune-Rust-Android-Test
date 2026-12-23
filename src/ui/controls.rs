@@ -1,4 +1,4 @@
-//! Kontrol bersama yang dipakai shell dan layar.
+//! Kontrol bersama yang dipakai shell dan layar. Acuan: Voidwave-Apple.figcraft.
 
 use super::theme::{self, Theme};
 use crate::state::{Route, State};
@@ -6,27 +6,32 @@ use rune::tok::type_;
 use rune::{Current, El, col, el, row, text, text_input};
 use voidwave_sources::Track;
 
-/// Tombol pil. Teal hanya untuk satu aksi utama per kelompok.
+/// Tombol pil 48 unit. Teal hanya untuk satu aksi utama per kelompok.
 pub(crate) fn pill(label: &'static str, primary: bool, t: &Theme) -> El {
     let (fg, bg) = if primary {
         (t.canvas, t.primary)
     } else {
-        (t.ink, t.canvas)
+        (t.ink, t.control)
     };
-    let button = el()
-        .h(48.)
+    el().h(48.)
         .px(16.)
         .radius(900.)
         .center()
         .focusable(true)
         .label(label)
         .fill(bg)
-        .child(text(label).font(theme::emphasis()).color(fg));
-    if primary {
-        button.border(2., t.ink.alpha(0.25))
-    } else {
-        button.border(1., t.edge)
-    }
+        .child(text(label).font(theme::emphasis()).color(fg))
+}
+
+/// Tombol ikon bulat 48 × 48 dengan nama aksesibel.
+pub(crate) fn icon_button(glyph: &'static str, label: &'static str, t: &Theme) -> El {
+    el().size(48., 48.)
+        .radius(900.)
+        .center()
+        .focusable(true)
+        .label(label)
+        .border(1., t.edge)
+        .child(text(glyph).font(theme::track()).color(t.ink))
 }
 
 /// Bidang kueri dan tombol Cari. Satu instance per pohon UI.
@@ -46,8 +51,7 @@ pub(crate) fn search_bar(s: &State, t: &Theme) -> El {
                 .h(48.)
                 .padding(14.)
                 .radius(900.)
-                .fill(t.canvas)
-                .border(1., t.edge)
+                .fill(t.control)
                 .on_edit(|s: &mut State| &mut s.query)
                 .on_submit(|s: &mut State, _| {
                     s.go(Route::Search);
@@ -75,6 +79,7 @@ pub(crate) fn wave(seed: &str, coral: bool, t: &Theme) -> El {
     bars
 }
 
+/// Tujuan sidebar 220 × 48 sesuai set "Tujuan Sidebar".
 pub(crate) fn nav_item(route: Route, label: &'static str, active: bool, t: &Theme) -> El {
     let item = row()
         .w_full()
@@ -82,18 +87,12 @@ pub(crate) fn nav_item(route: Route, label: &'static str, active: bool, t: &Them
         .px(12.)
         .gap(10.)
         .items_center()
-        .radius(8.)
+        .radius(12.)
         .focusable(true)
         .label(label)
         .role("link")
-        .fill(if active { t.edge } else { t.canvas })
+        .fill(if active { t.control } else { t.bar })
         .on_press(move |s: &mut State| s.go(route))
-        .child(
-            el().w(3.)
-                .h(18.)
-                .radius(2.)
-                .fill(if active { t.primary } else { t.canvas }),
-        )
         .child(
             text(label)
                 .font(if active {
@@ -110,6 +109,7 @@ pub(crate) fn nav_item(route: Route, label: &'static str, active: bool, t: &Them
     }
 }
 
+/// Tujuan rail 48 × 48 untuk 600–959.
 pub(crate) fn rail_item(
     route: Route,
     label: &'static str,
@@ -130,22 +130,12 @@ pub(crate) fn rail_item(
             el().size(48., 48.)
                 .radius(12.)
                 .center()
-                .fill(if active { t.primary } else { t.canvas })
-                .border(1., if active { t.primary } else { t.edge })
+                .fill(if active { t.control } else { t.bar })
                 .child(text(badge).font(theme::emphasis()).color(if active {
-                    t.canvas
-                } else {
                     t.ink
-                })),
-        )
-        .child(
-            text(label)
-                .font(if active {
-                    theme::emphasis()
                 } else {
-                    theme::section()
-                })
-                .color(if active { t.ink } else { t.ash }),
+                    t.muted
+                })),
         );
     if active {
         item.current(Current::Page)
@@ -154,6 +144,7 @@ pub(crate) fn rail_item(
     }
 }
 
+/// Tujuan tab bawah 56 unit untuk < 600.
 pub(crate) fn tab_item(route: Route, label: &'static str, active: bool, t: &Theme) -> El {
     let item = col()
         .grow(1.)
@@ -168,7 +159,7 @@ pub(crate) fn tab_item(route: Route, label: &'static str, active: bool, t: &Them
             el().w(24.)
                 .h(3.)
                 .radius(2.)
-                .fill(if active { t.primary } else { t.canvas }),
+                .fill(if active { t.highlight } else { t.canvas }),
         )
         .child(
             text(label)
@@ -199,7 +190,7 @@ pub(crate) fn queue_row(index: usize, track: &Track, active: bool, t: &Theme) ->
         .focusable(true)
         .label(format!("{} · {}", track.title, track.artist))
         .on_press(move |s: &mut State| s.play(index))
-        .fill(if active { t.edge } else { t.canvas })
+        .fill(if active { t.control } else { t.canvas })
         .child(
             text(format!("{:02}", index + 1))
                 .font(theme::caption())
@@ -237,7 +228,7 @@ pub(crate) fn queue_row(index: usize, track: &Track, active: bool, t: &Theme) ->
 
 pub(crate) fn section_header(label: &'static str, t: &Theme) -> El {
     text(label)
-        .font(theme::section())
+        .font(theme::small())
         .color(t.ash)
         .pt(16.)
         .pl(12.)

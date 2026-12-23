@@ -1,4 +1,4 @@
-//! Breakpoint shell dari design.md. Tanpa tampilan atau state.
+//! Breakpoint shell Rune. Acuan desain: docs/design/Voidwave-Apple.figcraft. Tanpa tampilan atau state.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
@@ -27,7 +27,7 @@ impl Layout {
         match self {
             Self::Mobile => 0.,
             Self::Medium => 73.,
-            Self::Wide => 261.,
+            Self::Wide => 249.,
         }
     }
 }
