@@ -69,7 +69,7 @@ Prioritas layar berubah sesuai aktivitas. Saat baru dibuka, tonjolkan pencarian 
 | --- | --- | --- |
 | `canvas` | `#151515` | Latar jendela, kartu, bidang pencarian, panel pemutar |
 | `ink` | `#fffbeb` | Nama aplikasi, judul lagu, teks masukan, ikon utama |
-| `edge` | `#383835` | Garis dalam kartu dan pemisah antarhasil |
+| `edge` | `#383835` | Garis dalam kartu, pemisah antarhasil, dan latar tipis item navigasi aktif |
 | `muted` | `#b8b8b8` | Artis, sumber audio, petunjuk, waktu |
 | `ash` | `#a6a6a6` | Nomor urut dan teks contoh masukan |
 | `bronze` | `#504f4a` | Garis dekoratif dan tepi label sumber |
@@ -107,43 +107,43 @@ Semua ukuran `px` dalam token adalah **unit logis** pada skala dasar Rune. Gunak
 | 600–959 | Rail kiri 72 dengan label saat fokus | Satu kolom, judul dan kontrol pemutar dapat berdampingan | 24 | Kisi 2 × 2 |
 | ≥ 960 | Sidebar kiri 240–280; panel antrean 320–360 bila dibuka | Konten di tengah, lebar maksimum 1.200; daftar dan pemutar sejajar tepinya | 32 | Empat kolom jika label muat, selain itu 2 × 2 |
 
-**Susunan shell per breakpoint:**
+Angka 600 dan 960 di sini menggantikan perkiraan awal 600/1000 di rencana rewrite; panduan ini yang mengikat.
+
+**Susunan shell per breakpoint (ringkas; hanya tujuan yang tersedia sekarang):**
 
 ```text
 ≥ 960
-┌───────────┬──────────────────────────────────┬─────────────┐
-│ Sidebar   │ Top bar                          │ Antrean     │
-│ 240–280   ├──────────────────────────────────┤ 320–360     │
-│           │ Konten bergulir                  │ (opsional)  │
-│ Beranda   │                                  │             │
-│ Cari      │                                  │             │
-│ Pustaka   │                                  │             │
-│           │                                  │             │
-│ SESI INI  │                                  │             │
-│ Antrean   │                                  │             │
-│           │                                  │             │
-│ Buka file │                                  │             │
-├───────────┴──────────────────────────────────┴─────────────┤
-│ Bar pemutar: judul · artis   1:08 ━━━━╸── 3:42   [‹] [−10] [Jeda] [+10] [›] │
-└────────────────────────────────────────────────────────────┘
+┌─────────────┬──────────────────────────────────────┬─────────────────┐
+│ Voidwave    │ [‹]  Beranda             [Cari…………]  │ Antrean   [×]   │
+│             ├──────────────────────────────────────┤                 │
+│             │ Konten bergulir                      │ Gelombang Tenang│
+│ Beranda     │                                      │ Laut Dalam      │
+│ Cari        │                                      │                 │
+│ Pustaka     │                                      │ Berikutnya      │
+│             │                                      │ 03 Kota Tidur   │
+│ SESI INI    │                                      │                 │
+│ Antrean 6   │                                      │                 │
+├─────────────┴──────────────────────────────────────┴─────────────────┤
+│ [‹][−10][Jeda][+10][›]  Gelombang Tenang · Laut Dalam  1:08 ━╸ 3:42  │
+└──────────────────────────────────────────────────────────────────────┘
 
-600–959                          < 600
-┌────┬──────────────────┐        ┌──────────────────────┐
-│    │ Top bar          │        │ Top bar              │
-│ B  ├──────────────────┤        ├──────────────────────┤
-│ C  │ Konten bergulir  │        │ Konten bergulir      │
-│ P  │                  │        │                      │
-│    │                  │        ├──────────────────────┤
-│    ├──────────────────┤        │ Mini player          │
-│    │ Bar pemutar      │        ├──────────────────────┤
-└────┴──────────────────┘        │ Beranda  Cari  Pustaka│
-                                 └──────────────────────┘
+< 600
+┌──────────────────────────────┐
+│ Voidwave             [Cari]  │
+├──────────────────────────────┤
+│ Konten bergulir              │
+│                              │
+├──────────────────────────────┤
+│ Gelombang Tenang    [Jeda]   │
+├──────────────────────────────┤
+│ Beranda   Cari   Pustaka     │
+└──────────────────────────────┘
 ```
 
 - Gunakan 8 unit di antara kontrol, 16 antarbagian yang terkait, 24 sebelum daftar. Sisakan ruang sesuai tinggi aktual panel agar lagu terakhir selalu dapat dijangkau.
 - **Android:** jaga header dan kontrol bawah di luar bilah sistem serta area gestur. Saat papan ketik muncul, pastikan kueri dan aksi Cari terlihat.
 - **iOS:** ikuti area aman di sekitar kamera dan indikator Home. Gunakan pemilih dokumen sistem untuk **Buka file**.
-- **Windows:** pertahankan urutan fokus dari sidebar atau rail, top bar, masukan, Cari, hasil, panel antrean, lalu bar pemutar. Enter mengirim kueri saat masukan aktif. Enter atau Spasi mengaktifkan tombol yang memiliki fokus.
+- **Windows:** ikuti urutan fokus kanonik di bagian Navigasi dan shell. Enter mengirim kueri saat masukan aktif. Enter atau Spasi mengaktifkan tombol yang memiliki fokus.
 - Pada layar pendek atau teks besar, izinkan header dan hasil bergulir bersama. Jika lima kontrol tidak muat, pindahkan tombol sebelumnya dan berikutnya ke baris kedua. Pertahankan **Putar/Jeda** di tengah.
 
 ## Navigasi dan shell
@@ -152,31 +152,35 @@ Pola yang diambil dari Spotify dan YouTube Music adalah susunan tujuan, posisi p
 
 ### Tujuan
 
-| Tujuan | Isi | Tab bawah | Sidebar dan rail |
-| --- | --- | --- | --- |
-| Beranda | Suasana, terakhir diputar, mix lokal | Ya | Ya |
-| Cari | Kueri, riwayat, hasil, jelajah | Ya | Ya |
-| Pustaka | Favorit, playlist, unduhan, riwayat, file perangkat | Ya | Ya |
-| Unduhan | Salinan offline | Tidak | Ya |
-| Terakhir diputar | Riwayat kronologis | Tidak | Ya |
-| Playlist | Daftar dan detail playlist | Tidak | Ya |
-| Pengaturan | Tema, cache, sumber, privasi, versi | Tidak | Ya |
+Hanya tujuan berstatus **Sekarang** yang dirender di versi ini. Baris **Rencana** mencatat arah agar arsitektur tidak menghalanginya; itu bukan janji UI dan tidak boleh muncul sebagai tautan mati.
 
-Tujuan yang layarnya belum ada tidak ditampilkan. Jangan membuat tautan yang berakhir di layar kosong.
+| Tujuan | Sekarang | Rencana | Tab bawah | Sidebar/rail |
+| --- | --- | --- | --- | --- |
+| Beranda | Suasana dan antrean sesi | Mix lokal, terakhir diputar | Ya | Ya |
+| Cari | Kueri dan hasil YouTube Music | Riwayat, filter, jelajah | Ya | Ya |
+| Pustaka | **Buka file** dan antrean sesi | Favorit, playlist, unduhan, riwayat, file perangkat | Ya | Ya |
+| Pemutar | Bar bawah di desktop; mini player dan layar penuh di ponsel | Lirik, sleep timer | Tidak | Tidak |
+| Pengaturan | Belum ada layar | Tema, cache, sumber, privasi, versi | Tidak | Nanti |
+| Unduhan | Belum ada layar | Salinan offline | Tidak | Nanti |
+| Terakhir diputar | Belum ada layar | Riwayat kronologis | Tidak | Nanti |
+| Playlist | Belum ada layar | Daftar dan detail playlist | Tidak | Nanti |
+
+**Buka file** hanya ada di layar Pustaka, satu tombol per pohon UI. Di ponsel, tujuan masa depan dibuka dari Pustaka saat layarnya tersedia. Jangan membuat tautan yang berakhir di layar kosong.
 
 ### Desktop dan tablet
 
-- **≥ 960:** sidebar kiri selebar 240–280 unit, penuh dari atas sampai bar pemutar. Kelompokkan merek, tiga tujuan utama, koleksi sesi/pustaka, lalu **Buka file** dan Pengaturan di bawah. Item aktif memakai teks krem, indikator teal 3 unit di kiri, dan latar `edge` tipis; jangan hanya mengandalkan warna.
-- **600–959:** ganti sidebar dengan rail 72 unit. Tampilkan penanda tujuan yang ringkas; label lengkap muncul sebagai tooltip dan menjadi nama aksesibel. Jangan menyembunyikan tujuan yang sama.
-- Top bar berisi tombol kembali/riwayat, judul layar, bidang pencarian global, dan **Buka file**. Tombol kembali hanya muncul bila riwayat bisa dikembalikan.
-- Panel antrean di kanan bersifat opsional, lebarnya 320–360 unit, dan dapat ditutup. Isinya lagu aktif, berikutnya, dan riwayat. Buka lewat tombol antrean di bar pemutar atau sidebar.
+- **≥ 960:** sidebar kiri selebar 240–280 unit, penuh dari atas sampai bar pemutar. Kelompokkan merek, tiga tujuan utama, lalu status sesi di bawah. Item aktif memakai teks krem, indikator teal 3 unit di kiri, dan latar `edge` tipis; jangan hanya mengandalkan warna.
+- **600–959:** ganti sidebar dengan rail 72 unit. Tampilkan tujuan yang sama dengan penanda ringkas; label lengkap muncul sebagai tooltip dan menjadi nama aksesibel.
+- Top bar berisi tombol kembali/riwayat, judul layar, dan bidang pencarian global. Tombol kembali hanya muncul bila riwayat bisa dikembalikan.
+- **Antrean:** ≥ 960 berupa panel kanan opsional selebar 320–360 yang dapat ditutup; < 960 berupa lembar dari permukaan pemutar. Isinya lagu aktif dan berikutnya. Buka lewat tombol antrean di bar pemutar.
 - Bar pemutar berada di bawah kolom konten dan panel antrean. Ia memuat judul, artis/sumber, waktu, progres, lima kontrol transport, dan tombol antrean. Pada layar sempit, prioritas: judul, Putar/Jeda, lalu kontrol lain.
 
 ### Ponsel
 
-- Top bar ringkas berisi judul tab aktif dan aksi **Cari** (kecuali di tab Cari). Pengaturan masuk lewat Pustaka.
+- Top bar ringkas berisi judul tab aktif dan aksi **Cari** (kecuali di tab Cari). **Buka file** ada di Pustaka.
 - Tab bawah tiga tujuan: **Beranda**, **Cari**, **Pustaka**. Indikator aktif berupa bentuk atau label tebal dan teal, bukan hanya warna.
 - Mini player setinggi minimal 56 unit berada tepat di atas tab bawah selama ada lagu aktif. Ketuk untuk membuka layar pemutar penuh; tombol Putar/Jeda tetap bisa diakses langsung.
+- Saat papan ketik muncul, konten menyusut dan mini player serta tab bawah tetap terlihat, terdorong di atas papan ketik. Jangan menutupi bidang masukan.
 - Layar pemutar penuh memuat judul panjang maksimal dua baris, artis/sumber, bilah progres yang dapat ditekan, lima kontrol transport, tombol antrean, dan antrean di bawahnya.
 - Kembali menutup pemutar penuh atau lembar antrean sebelum berpindah tab atau keluar aplikasi. Fokus keyboard kembali ke tombol pembuka.
 
@@ -207,9 +211,9 @@ Sediakan sasaran sentuh minimal 48 × 48 unit logis. Ikon 20–24 unit boleh ber
 
 ## Components
 
-### Header dan pencarian
+### Top bar dan pencarian
 
-Letakkan **Voidwave** di kiri dan tombol transparan **Buka file** di kanan. Di bawahnya, pasangkan bidang pencarian dengan tombol **Cari**. Gunakan label aksesibel “Cari lagu, artis, atau masukkan URL audio HTTPS” dan contoh singkat “Lagu, artis, atau URL HTTPS”. Jika sempit, letakkan tombol di bawah bidang.
+Top bar adalah satu-satunya header di luar layar. Di ≥ 600, ia berisi tombol kembali bila ada riwayat, judul layar, bidang pencarian, dan tombol **Cari**. Di < 600, ia berisi judul tab dan aksi **Cari**; bidang pencarian tampil di layar Cari. Merek tinggal di sidebar atau rail, bukan di top bar. **Buka file** hanya ada di Pustaka. Gunakan label aksesibel “Cari lagu, artis, atau masukkan URL audio HTTPS” dan contoh singkat “Lagu, artis, atau URL HTTPS”. Jika sempit, letakkan tombol Cari di bawah bidang.
 
 | Masukan | Respons |
 | --- | --- |
@@ -258,7 +262,7 @@ Berikan nama lengkap pada setiap tombol ikon. Umumkan pergantian judul dan kegag
 
 | Komponen | Aturan |
 | --- | --- |
-| Item sidebar | Tinggi 44, radius 8, padding 12; indikator teal 3 unit saat aktif |
+| Item sidebar | Tinggi 48, radius 8, padding 12; indikator teal 3 unit saat aktif |
 | Item rail | 48 × 48, radius 12, label aksesibel; penanda aktif terlihat |
 | Tab bawah | Tinggi 56 ditambah safe area; tiga tujuan sama lebar; indikator aktif |
 | Mini player | Tinggi 56–64, judul satu baris, tombol Putar/Jeda 48 |
@@ -273,7 +277,7 @@ Berikan nama lengkap pada setiap tombol ikon. Umumkan pergantian judul dan kegag
 - Uji lebar 320, 460, 768, dan 1.200 unit dengan judul panjang, teks diperbesar, dan antrean satu lagu.
 - Pastikan pencarian kedua, hasil kosong, dan gangguan jaringan tetap menyisakan akses ke pemutar aktif.
 - Periksa urutan fokus di Windows serta label kontrol dengan TalkBack dan VoiceOver.
-- Pertahankan pola yang sudah dikenal pengguna: sidebar di desktop, tab bawah di ponsel, mini player yang selalu terlihat.
+- Pertahankan pola yang sudah dikenal pengguna: sidebar di desktop, tab bawah di ponsel, dan permukaan pemutar yang selalu terlihat (mini player atau bar bawah).
 - Uji navigasi dengan riwayat kembali, judul panjang, teks diperbesar, dan keyboard.
 
 **Hindari**
