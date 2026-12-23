@@ -76,26 +76,21 @@ fn brand(t: &Theme) -> El {
 }
 
 fn session_status(s: &State, t: &Theme) -> El {
-    let (title, detail) = match s.queue.current() {
-        Some(track) => (track.title.clone(), track.artist.clone()),
-        None => (
-            "Belum ada lagu".to_owned(),
-            "Antrean sesi kosong".to_owned(),
-        ),
-    };
+    let current = s
+        .queue
+        .current()
+        .map(|track| format!("{} · {}", track.title, track.artist));
     col()
         .w_full()
         .gap(2.)
         .px(12.)
         .child(
-            text(title)
+            text(format!("Antrean · {}", s.queue.len()))
                 .font(theme::caption())
-                .color(t.muted)
-                .truncate()
-                .w_full(),
+                .color(t.muted),
         )
         .child(
-            text(detail)
+            text(current.unwrap_or_else(|| "Belum ada lagu".to_owned()))
                 .font(theme::caption())
                 .color(t.ash)
                 .truncate()

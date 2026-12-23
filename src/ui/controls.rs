@@ -187,7 +187,7 @@ pub(crate) fn tab_item(route: Route, label: &'static str, active: bool, t: &Them
 
 /// Satu baris antrean; seluruh baris memilih lagu itu.
 pub(crate) fn queue_row(index: usize, track: &Track, active: bool, t: &Theme) -> El {
-    row()
+    let item = row()
         .key(format!("queue-{index}"))
         .w_full()
         .h(56.)
@@ -196,7 +196,7 @@ pub(crate) fn queue_row(index: usize, track: &Track, active: bool, t: &Theme) ->
         .items_center()
         .radius(8.)
         .focusable(true)
-        .label(track.title.clone())
+        .label(format!("{} · {}", track.title, track.artist))
         .on_press(move |s: &mut State| s.play(index))
         .fill(if active { t.edge } else { t.canvas })
         .child(
@@ -226,7 +226,12 @@ pub(crate) fn queue_row(index: usize, track: &Track, active: bool, t: &Theme) ->
             text(if active { "Aktif" } else { "" })
                 .font(theme::caption())
                 .color(t.primary),
-        )
+        );
+    if active {
+        item.current(Current::Page)
+    } else {
+        item
+    }
 }
 
 pub(crate) fn section_header(label: &'static str, t: &Theme) -> El {

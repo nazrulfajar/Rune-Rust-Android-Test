@@ -3,29 +3,42 @@
 use super::controls::{pill, search_bar, wave};
 use super::layout::Layout;
 use super::theme::{self, Theme};
-use crate::state::{Route, State, pick};
-use rune::{El, ScrollSpec, TextEdit, col, el, row, text};
+use crate::state::{State, pick};
+use rune::{El, ScrollSpec, col, el, row, text};
 use voidwave_sources::Track;
 
-fn page(layout: Layout) -> El {
-    let padding = match layout {
+fn padding(layout: Layout) -> f32 {
+    match layout {
         Layout::Mobile => 16.,
         Layout::Medium => 24.,
         Layout::Wide => 32.,
-    };
+    }
+}
+
+fn page(layout: Layout) -> El {
     col()
         .w_full()
         .grow(1.)
         .shrink()
         .min_h(0.)
-        .padding(padding)
+        .padding(padding(layout))
         .gap(16.)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
 }
 
-pub(crate) fn home(_: &State, t: &Theme, layout: Layout) -> El {
+fn frame(layout: Layout) -> El {
+    col()
+        .w_full()
+        .grow(1.)
+        .shrink()
+        .min_h(0.)
+        .padding(padding(layout))
+        .gap(8.)
+}
+
+pub(crate) fn home(_: &State, t: &Theme, layout: Layout, width: f32) -> El {
     page(layout)
         .child(
             text("Jelajahi YouTube Music")
@@ -37,21 +50,17 @@ pub(crate) fn home(_: &State, t: &Theme, layout: Layout) -> El {
                 .font(theme::body())
                 .color(t.muted),
         )
-        .child(mood_grid(layout, t))
+        .child(mood_grid(width, layout, t))
 }
 
-fn mood_grid(layout: Layout, t: &Theme) -> El {
+fn mood_grid(width: f32, layout: Layout, t: &Theme) -> El {
     const MOODS: [(&str, &str); 4] = [
         ("Senja akustik", "akustik indonesia"),
         ("Fokus", "lofi instrumental"),
         ("Jazz malam", "jazz piano"),
         ("Indie lokal", "indie indonesia"),
     ];
-    let per_row = match layout {
-        Layout::Wide => 4,
-        Layout::Medium => 2,
-        Layout::Mobile => 1,
-    };
+    let per_row = mood_columns(width - padding(layout) * 2.);
     let mut grid = col().w_full().gap(8.);
     for chunk in MOODS.chunks(per_row) {
         let mut line = row().w_full().gap(8.);
@@ -66,6 +75,12 @@ fn mood_grid(layout: Layout, t: &Theme) -> El {
     grid
 }
 
+/// Kartu suasana per baris dari lebar konten yang tersedia.
+fn mood_columns(available: f32) -> usize {
+    const MIN_CARD: f32 = 240.;
+    (((available.max(MIN_CARD) + 8.) / (MIN_CARD + 8.)).floor() as usize).clamp(1, 4)
+}
+
 fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
     row()
         .grow(1.)
@@ -78,13 +93,7 @@ fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
         .border(1., t.edge)
         .focusable(true)
         .label(name)
-        .on_press(move |s: &mut State| {
-            if s.searching.is_none() {
-                s.query = TextEdit::new(query);
-                s.go(Route::Search);
-                s.search();
-            }
-        })
+        .on_press(move |s: &mut State| s.start_mood(query))
         .child(
             text(name)
                 .font(theme::mood())
@@ -96,10 +105,19 @@ fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
 }
 
 pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
-    let mut list = page(layout).gap(8.);
+    let mut outer = frame(layout);
     if layout.is_mobile() {
-        list = list.child(search_bar(s, t));
+        outer = outer.child(search_bar(s, t));
     }
+    let mut list = col()
+        .w_full()
+        .grow(1.)
+        .shrink()
+        .min_h(0.)
+        .gap(8.)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
     if s.message.is_empty() {
         list = list.child(
             text("Cari lagu, artis, atau masukkan URL audio HTTPS.")
@@ -110,7 +128,7 @@ pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
         list = list.child(
             text(s.message.clone())
                 .font(theme::body())
-                .color(t.muted)
+                .color(t.ink)
                 .w_full(),
         );
     }
@@ -128,9 +146,14 @@ pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
         } else {
             ""
         };
-        list = list.child(result_row(index, track, status, t));
+        list = list.child(
+            col()
+                .w_full()
+                .child(result_row(index, track, status, t))
+                .child(el().h(1.).w_full().fill(t.edge)),
+        );
     }
-    list
+    outer.child(list)
 }
 
 fn result_row(index: usize, track: &Track, status: &'static str, t: &Theme) -> El {
@@ -141,13 +164,8 @@ fn result_row(index: usize, track: &Track, status: &'static str, t: &Theme) -> E
         .gap(12.)
         .items_center()
         .focusable(true)
-        .label(track.title.clone())
-        .on_press(move |s: &mut State| {
-            if s.loading.is_none() {
-                s.queue.set_tracks(s.results.clone());
-                s.play(index);
-            }
-        })
+        .label(format!("{} · {}", track.title, track.artist))
+        .on_press(move |s: &mut State| s.select_result(index))
         .child(
             text(format!("{:02}", index + 1))
                 .font(theme::caption())
@@ -174,9 +192,23 @@ fn result_row(index: usize, track: &Track, status: &'static str, t: &Theme) -> E
         .child(text(status).font(theme::caption()).color(t.primary))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::mood_columns;
+
+    #[test]
+    fn mood_columns_follow_available_width() {
+        assert_eq!(mood_columns(328.), 1);
+        assert_eq!(mood_columns(534.), 2);
+        assert_eq!(mood_columns(647.), 2);
+        assert_eq!(mood_columns(875.), 3);
+        assert_eq!(mood_columns(1180.), 4);
+    }
+}
+
 pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
     let mut list = page(layout)
-        .child(text("Pustaka").font(theme::display()).color(t.ink))
+        .child(text("File lokal").font(theme::display()).color(t.ink))
         .child(
             col()
                 .w_full()
@@ -184,52 +216,70 @@ pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
                 .padding(16.)
                 .radius(12.)
                 .border(1., t.edge)
-                .child(text("File lokal").font(theme::emphasis()).color(t.ink))
                 .child(
                     text("Putar MP3, M4A, atau WAV dari perangkat.")
                         .font(theme::body())
                         .color(t.muted),
                 )
                 .child(pill("Buka file", true, t).key("file").on_press(pick)),
+        )
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .gap(8.)
+                .child(
+                    text(format!("Sesi ini · {} lagu", s.queue.len()))
+                        .font(theme::emphasis())
+                        .color(t.ink)
+                        .grow(1.),
+                )
+                .child(pill("Buka antrean", false, t).key("open-queue").on_press(
+                    move |s: &mut State| {
+                        if layout.is_mobile() {
+                            s.go(crate::state::Route::Player);
+                        } else {
+                            s.queue_open = true;
+                        }
+                    },
+                )),
         );
     if let Some(track) = s.queue.current() {
-        list = list
-            .child(text("Sesi ini").font(theme::emphasis()).color(t.ink))
-            .child(
-                row()
-                    .w_full()
-                    .h(64.)
-                    .gap(12.)
-                    .items_center()
-                    .child(wave(&track.title, false, t))
-                    .child(
-                        col()
-                            .grow(1.)
-                            .shrink()
-                            .gap(2.)
-                            .child(
-                                text(track.title.clone())
-                                    .truncate()
-                                    .font(theme::emphasis())
-                                    .color(t.ink),
-                            )
-                            .child(
-                                text(track.artist.clone())
-                                    .truncate()
-                                    .font(theme::label())
-                                    .color(t.muted),
-                            ),
-                    )
-                    .child(
-                        text(if s.queue.has_next() {
-                            "Berikutnya tersedia"
-                        } else {
-                            "Lagu terakhir"
-                        })
-                        .font(theme::caption())
-                        .color(t.ash),
-                    ),
-            );
+        list = list.child(
+            row()
+                .w_full()
+                .h(64.)
+                .gap(12.)
+                .items_center()
+                .child(wave(&track.title, false, t))
+                .child(
+                    col()
+                        .grow(1.)
+                        .shrink()
+                        .gap(2.)
+                        .child(
+                            text(track.title.clone())
+                                .truncate()
+                                .font(theme::emphasis())
+                                .color(t.ink),
+                        )
+                        .child(
+                            text(track.artist.clone())
+                                .truncate()
+                                .font(theme::label())
+                                .color(t.muted),
+                        ),
+                )
+                .child(
+                    text(if s.queue.has_next() {
+                        "Berikutnya tersedia"
+                    } else {
+                        "Lagu terakhir"
+                    })
+                    .font(theme::caption())
+                    .color(t.ash),
+                ),
+        );
     } else {
         list = list.child(
             text("Belum ada lagu di antrean sesi ini.")

@@ -50,7 +50,7 @@ pub(crate) fn mood() -> TextStyle {
 }
 
 pub(crate) fn label() -> TextStyle {
-    TextStyle::new(14., 500.)
+    TextStyle::new(14., 400.)
 }
 
 pub(crate) fn caption() -> TextStyle {

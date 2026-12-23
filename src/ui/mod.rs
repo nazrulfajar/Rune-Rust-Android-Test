@@ -18,7 +18,14 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     let [top, right, bottom, left] = cx.safe_area();
     let width = cx.window_width() - left - right;
     let layout = Layout::for_width(width);
-    let body = if layout.is_mobile() && s.route == Route::Player {
+    let content_width = width
+        - layout.nav_width()
+        - if s.queue_open && !layout.is_mobile() {
+            341.
+        } else {
+            0.
+        };
+    let body = if s.route == Route::Player {
         col()
             .w_full()
             .grow(1.)
@@ -26,11 +33,11 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(player::screen(s, &theme, width))
     } else {
         let content = match s.route {
-            Route::Home => screens::home(s, &theme, layout),
+            Route::Home => screens::home(s, &theme, layout, content_width),
             Route::Search => screens::search(s, &theme, layout),
             Route::Library => screens::library(s, &theme, layout),
-            // Hanya mungkin setelah jendela ponsel diperlebar saat pemutar terbuka.
-            Route::Player => screens::home(s, &theme, layout),
+            // Rute pemutar selalu dirender penuh di atas, arm ini hanya untuk kelengkapan.
+            Route::Player => screens::home(s, &theme, layout, content_width),
         };
         let content = if layout == Layout::Wide {
             row()
@@ -253,5 +260,47 @@ mod tests {
         assert!(rt.state.queue_open);
         click(&mut rt, "player-back");
         assert_eq!(rt.state.route, Route::Home);
+        assert!(!rt.state.queue_open);
+    }
+
+    #[test]
+    fn player_route_covers_the_shell() {
+        let state = State {
+            route: Route::Player,
+            ..State::default()
+        };
+        let mut rt = app((1200., 800.), state);
+        rt.frame(0.);
+        assert!(rt.find("player-back").is_some());
+        assert!(rt.find("sidebar").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn transport_renders_with_a_player() {
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&36u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&[0u8; 16]);
+        let mut state = with_track();
+        state.player = Some(crate::windows::Player::audio(
+            rune::MediaStream::from_bytes(wav.into(), "audio/wav", "wav").into(),
+        ));
+        let mut rt = app((360., 740.), state);
+        rt.frame(0.);
+        click(&mut rt, "player-open");
+        for key in ["toggle", "back10", "forward10", "seek"] {
+            assert!(rt.find(key).is_some(), "missing {key}");
+        }
     }
 }

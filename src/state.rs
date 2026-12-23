@@ -103,14 +103,47 @@ impl State {
     pub(crate) fn go(&mut self, route: Route) {
         if self.route != route {
             self.back_stack.push(self.route);
+            if self.back_stack.len() > 32 {
+                self.back_stack.remove(0);
+            }
             self.route = route;
         }
     }
 
     /// Kembali ke rute sebelumnya bila ada.
     pub(crate) fn back(&mut self) {
+        if self.route == Route::Player {
+            self.queue_open = false;
+        }
         if let Some(route) = self.back_stack.pop() {
             self.route = route;
+        }
+    }
+
+    /// Mengisi kueri dari kartu suasana lalu mencari.
+    pub(crate) fn start_mood(&mut self, query: &str) {
+        if self.searching.is_none() {
+            self.query = TextEdit::new(query);
+            self.go(Route::Search);
+            self.search();
+        }
+    }
+
+    /// Menyalin hasil ke antrean sesi dan memutar pilihan.
+    pub(crate) fn select_result(&mut self, index: usize) {
+        if self.loading.is_none() {
+            self.queue.set_tracks(self.results.clone());
+            self.play(index);
+        }
+    }
+
+    /// Memindahkan posisi putar ke fraksi 0..1 dari durasi yang diketahui.
+    pub(crate) fn seek_to_fraction(&mut self, fraction: f32) {
+        if let Some(p) = &self.player
+            && let Some(duration) = p.duration()
+        {
+            let target = (fraction.clamp(0., 1.) as f64 * duration).clamp(0., duration);
+            p.seek(target);
         }
     }
 
@@ -285,6 +318,16 @@ mod tests {
         assert_eq!(s.route, Route::Home);
         s.go(Route::Home);
         assert!(s.back_stack.is_empty());
+    }
+
+    #[test]
+    fn back_from_the_player_closes_the_queue() {
+        let mut s = State::default();
+        s.go(Route::Player);
+        s.queue_open = true;
+        s.back();
+        assert_eq!(s.route, Route::Home);
+        assert!(!s.queue_open);
     }
 
     #[test]

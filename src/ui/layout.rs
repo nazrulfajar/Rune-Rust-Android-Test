@@ -21,6 +21,15 @@ impl Layout {
     pub(crate) fn is_mobile(self) -> bool {
         self == Self::Mobile
     }
+
+    /// Lebar shell navigasi yang mengapit konten.
+    pub(crate) fn nav_width(self) -> f32 {
+        match self {
+            Self::Mobile => 0.,
+            Self::Medium => 73.,
+            Self::Wide => 261.,
+        }
+    }
 }
 
 #[cfg(test)]
