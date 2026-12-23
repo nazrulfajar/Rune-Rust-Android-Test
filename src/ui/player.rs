@@ -310,6 +310,7 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
                         }),
                 ),
         )
+        .child(row().w_full().px(12.).pb(8.).gap(8.).child(recovery(s, t)))
 }
 
 fn big_wave(seed: &str, t: &Theme) -> El {

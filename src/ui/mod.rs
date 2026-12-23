@@ -157,8 +157,10 @@ mod tests {
 
     #[test]
     fn queue_panel_toggles_on_wide_windows() {
-        let mut state = State::default();
-        state.title = "A".into();
+        let mut state = State {
+            title: "A".into(),
+            ..State::default()
+        };
         state
             .queue
             .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
@@ -174,8 +176,10 @@ mod tests {
 
     #[test]
     fn player_screen_opens_from_the_mini_player() {
-        let mut state = State::default();
-        state.title = "A".into();
+        let state = State {
+            title: "A".into(),
+            ..State::default()
+        };
         let mut rt = app((360., 740.), state);
         rt.frame(0.);
         click(&mut rt, "player-open");
