@@ -259,6 +259,8 @@ Urutan kontrol: **Lagu sebelumnya · Mundur 10 detik · Putar/Jeda · Maju 10 de
 
 Berikan nama lengkap pada setiap tombol ikon. Umumkan pergantian judul dan kegagalan kepada pembaca layar satu kali. Hindari membacakan waktu yang berubah setiap detik.
 
+Keadaan gagal memakai panel pemulihan setinggi isinya, bukan batas mini player 56–64. Di desktop aksi pemulihan disusun sebaris di dalam bar; di ponsel panelnya berada di atas tab bawah.
+
 ### Shell dan navigasi
 
 | Komponen | Aturan |

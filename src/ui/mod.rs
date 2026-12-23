@@ -103,12 +103,16 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_back_gesture(
             |s: &mut State, event: rune::BackGestureEvent, _: &mut rune::Tx| {
                 if event != rune::BackGestureEvent::Committed {
-                    return;
+                    return false;
                 }
                 if s.queue_open {
                     s.queue_open = false;
+                    true
                 } else if s.route != Route::Home || !s.back_stack.is_empty() {
                     s.back();
+                    true
+                } else {
+                    false
                 }
             },
         )
