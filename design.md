@@ -109,12 +109,12 @@ Semua ukuran `px` dalam token adalah **unit logis** pada skala dasar Rune. Gunak
 
 Angka 600 dan 960 di sini menggantikan perkiraan awal 600/1000 di rencana rewrite; panduan ini yang mengikat.
 
-**Susunan shell per breakpoint (ringkas; hanya tujuan yang tersedia sekarang):**
+**Susunan shell pada dua ujung breakpoint (ringkas; 600–959 memakai rail sesuai tabel):**
 
 ```text
 ≥ 960
 ┌─────────────┬──────────────────────────────────────┬─────────────────┐
-│ Voidwave    │ [‹]  Beranda             [Cari…………]  │ Antrean   [×]   │
+│ Voidwave    │ [‹]  Beranda    [Cari lagu…………] [Cari│ Antrean   [×]   │
 │             ├──────────────────────────────────────┤                 │
 │             │ Konten bergulir                      │ Gelombang Tenang│
 │ Beranda     │                                      │ Laut Dalam      │
@@ -124,17 +124,17 @@ Angka 600 dan 960 di sini menggantikan perkiraan awal 600/1000 di rencana rewrit
 │ SESI INI    │                                      │                 │
 │ Antrean 6   │                                      │                 │
 ├─────────────┴──────────────────────────────────────┴─────────────────┤
-│ [‹][−10][Jeda][+10][›]  Gelombang Tenang · Laut Dalam  1:08 ━╸ 3:42  │
+│ [‹][−10][Jeda][+10][›] Gelombang Tenang 1:08 ━╸ 3:42 [Antrean]       │
 └──────────────────────────────────────────────────────────────────────┘
 
 < 600
 ┌──────────────────────────────┐
-│ Voidwave             [Cari]  │
+│ Beranda              [Cari]  │
 ├──────────────────────────────┤
 │ Konten bergulir              │
 │                              │
 ├──────────────────────────────┤
-│ Gelombang Tenang    [Jeda]   │
+│ Gelombang Tenang  [Jeda][≡]  │
 ├──────────────────────────────┤
 │ Beranda   Cari   Pustaka     │
 └──────────────────────────────┘
@@ -152,7 +152,7 @@ Pola yang diambil dari Spotify dan YouTube Music adalah susunan tujuan, posisi p
 
 ### Tujuan
 
-Hanya tujuan berstatus **Sekarang** yang dirender di versi ini. Baris **Rencana** mencatat arah agar arsitektur tidak menghalanginya; itu bukan janji UI dan tidak boleh muncul sebagai tautan mati.
+Hanya tujuan berstatus **Sekarang** (cakupan shell issue 2–3) yang dirender di versi ini. Baris **Rencana** mencatat arah agar arsitektur tidak menghalanginya; itu bukan janji UI dan tidak boleh muncul sebagai tautan mati.
 
 | Tujuan | Sekarang | Rencana | Tab bawah | Sidebar/rail |
 | --- | --- | --- | --- | --- |
@@ -187,7 +187,7 @@ Hanya tujuan berstatus **Sekarang** yang dirender di versi ini. Baris **Rencana*
 ### Aksesibilitas dan fokus
 
 - Setiap tujuan, tombol ikon, dan kontrol transport punya nama aksesibel lengkap dalam bahasa Indonesia.
-- Urutan fokus Windows: sidebar atau rail, top bar, konten, panel antrean, bar pemutar. Di ponsel: top bar, konten, mini player, tab bawah; layar pemutar dibaca berurutan setelah dibuka.
+- Urutan fokus mengikuti shell aktif. Sidebar/rail: sidebar atau rail, top bar, konten, panel antrean, bar pemutar. Tab bawah: top bar, konten, mini player, tab bawah. Layar penuh atau lembar antrean dibaca berurutan setelah dibuka, lalu fokus kembali ke tombol pembuka.
 - Umumkan perubahan lagu dan kegagalan sekali, bukan waktu yang berubah tiap detik.
 - Target sentuh minimal 48 × 48 unit. Garis fokus krem 2 unit dengan celah arang 2 unit dan tidak terpotong.
 - Keadaan aktif, sedang diputar, dan gagal selalu punya teks atau bentuk pendamping.
@@ -205,7 +205,8 @@ Kartu dan panel memakai garis dalam 1 unit `edge`. Tombol utama memakai garis da
 | Cari, Buka file, kontrol putar, bidang masukan | Pil, radius 900; tombol ikon persegi menjadi lingkaran |
 | Kartu suasana dan panel pemutar | Radius 12, isi 16 unit di ponsel dan hingga 24 di layar lebar |
 | Hasil pencarian | Baris datar dalam satu daftar, tinggi minimum 64, pemisah 1 unit |
-| Bilah progres | Tinggi 4, ujung bulat radius 2 |
+| Bilah progres | Tinggi 4, ujung bulat radius 2; hanya menampilkan posisi di panel bawah |
+| Bilah cari di layar penuh | Visual 4 unit di dalam area sentuh 48 unit |
 
 Sediakan sasaran sentuh minimal 48 × 48 unit logis. Ikon 20–24 unit boleh berada di dalam sasaran yang lebih besar. Untuk fokus keyboard, gunakan garis luar krem 2 unit dengan celah arang 2 unit. Pastikan garis fokus tidak terpotong di tepi daftar.
 
@@ -268,6 +269,7 @@ Berikan nama lengkap pada setiap tombol ikon. Umumkan pergantian judul dan kegag
 | Mini player | Tinggi 56–64, judul satu baris, tombol Putar/Jeda 48 |
 | Bar pemutar desktop | Tinggi 72–88, progres 4 unit, transport di tengah |
 | Panel antrean | Lebar 320–360; header dengan tombol tutup; baris minimum 56 |
+| Bilah cari pemutar | Area sentuh 48 unit dengan garis visual 4 unit; ketuk atau seret untuk seek |
 | Top bar | Tinggi 56; tombol kembali 48; pencarian mengisi ruang tersisa |
 
 ## Do's and Don'ts
