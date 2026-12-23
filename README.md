@@ -6,6 +6,17 @@ Pemutar musik eksperimental berbasis Rust dan [Rune](https://github.com/anomalyc
 Terinspirasi oleh [Voidz Music](https://github.com/nazrulfajar/Voidz-Music).
 Satu antarmuka berbahasa Indonesia dan satu modul pemutaran dipakai di ketiga platform.
 
+## Desain antarmuka
+
+[Voidwave-Apple.figcraft](docs/design/Voidwave-Apple.figcraft) adalah satu-satunya
+acuan desain untuk Android, iOS, dan Windows. Buka berkas di FigCraft lalu
+pilih alur **Mobile** atau **Desktop**. Lihat [cara menemukan frame](design.md)
+untuk memeriksa Pustaka, variasi lebar layar, dan komponen.
+
+Prototipe menunjukkan desain target. Bagian berikut menjelaskan fitur yang
+tersedia di aplikasi. Pratinjau PNG dan render CI dapat berbeda dari desain
+terbaru.
+
 ## Cara memakai
 
 - **Buka file** memilih MP3, M4A, atau WAV. Dukungan codec mengikuti sistem. Untuk dokumen tanpa path, aplikasi membaca hingga 64 MiB ke memori.
