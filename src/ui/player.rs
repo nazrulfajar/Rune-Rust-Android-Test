@@ -35,8 +35,10 @@ fn progress(s: &State, t: &Theme, height: f32) -> El {
     let Some(p) = &s.player else {
         return el().hidden(true);
     };
-    let duration = p.duration().unwrap_or(0.);
-    let played = (p.time() / duration.max(1.)).clamp(0., 1.) as f32;
+    let total = p.duration();
+    let played = total
+        .map(|d| (p.time() / d.max(1.)).clamp(0., 1.) as f32)
+        .unwrap_or(0.);
     row()
         .w_full()
         .gap(8.)
@@ -51,7 +53,11 @@ fn progress(s: &State, t: &Theme, height: f32) -> El {
                 .child(el().h_full().grow(played).radius(2.).fill(t.primary))
                 .child(el().h_full().grow(1. - played)),
         )
-        .child(text(clock(duration)).font(theme::caption()).color(t.muted))
+        .child(
+            text(total.map(clock).unwrap_or_else(|| "–:––".to_owned()))
+                .font(theme::caption())
+                .color(t.muted),
+        )
 }
 
 fn seek_button(label: &'static str, seconds: f32, t: &Theme) -> El {
@@ -62,55 +68,55 @@ fn seek_button(label: &'static str, seconds: f32, t: &Theme) -> El {
             "Maju 10 detik"
         })
         .key(if seconds < 0. { "back10" } else { "forward10" })
-        .on_press(move |s: &mut State| {
-            if let Some(p) = &s.player {
-                p.seek((p.time() + seconds as f64).max(0.));
-            }
-        })
+        .on_press(move |s: &mut State| s.seek_by(seconds as f64))
 }
 
-fn transport(s: &State, t: &Theme) -> El {
+fn transport(s: &State, t: &Theme, compact: bool) -> El {
     let Some(p) = &s.player else {
         return el().hidden(true);
     };
-    let mut controls = row().w_full().center().gap(8.);
-    if s.queue.has_previous() {
-        controls = controls.child(
-            pill("‹", false, t)
-                .key("prev")
-                .label("Lagu sebelumnya")
-                .on_press(|s: &mut State| s.play_previous()),
-        );
+    let play = pill(if p.is_playing() { "Jeda" } else { "Putar" }, true, t)
+        .key("toggle")
+        .on_press(|s: &mut State| s.toggle_playback());
+    let back = seek_button("−10", -10., t);
+    let forward = seek_button("+10", 10., t);
+    let previous = if s.queue.has_previous() {
+        pill("‹", false, t)
+            .key("prev")
+            .label("Lagu sebelumnya")
+            .on_press(|s: &mut State| s.play_previous())
+    } else {
+        el().hidden(true)
+    };
+    let next = if s.queue.has_next() {
+        pill("›", false, t)
+            .key("next")
+            .label("Lagu berikutnya")
+            .on_press(|s: &mut State| s.play_next())
+    } else {
+        el().hidden(true)
+    };
+    let center = row()
+        .gap(8.)
+        .items_center()
+        .child(back)
+        .child(play)
+        .child(forward);
+    let sides = row()
+        .w_full()
+        .items_center()
+        .child(row().grow(1.).justify_end().child(previous))
+        .child(row().grow(1.).justify_start().child(next));
+    if compact {
+        col().w_full().gap(8.).child(center).child(sides)
+    } else {
+        row()
+            .w_full()
+            .items_center()
+            .child(row().grow(1.).justify_end().child(previous))
+            .child(center)
+            .child(row().grow(1.).justify_start().child(next))
     }
-    controls = controls
-        .child(seek_button("−10", -10., t))
-        .child(
-            pill(if p.is_playing() { "Jeda" } else { "Putar" }, true, t)
-                .key("toggle")
-                .on_press(|s: &mut State| {
-                    if let Some(p) = &s.player {
-                        if p.is_playing() {
-                            p.pause()
-                        } else {
-                            if s.ended {
-                                p.seek(0.);
-                                s.ended = false;
-                            }
-                            p.play()
-                        }
-                    }
-                }),
-        )
-        .child(seek_button("+10", 10., t));
-    if s.queue.has_next() {
-        controls = controls.child(
-            pill("›", false, t)
-                .key("next")
-                .label("Lagu berikutnya")
-                .on_press(|s: &mut State| s.play_next()),
-        );
-    }
-    controls
 }
 
 fn recovery(s: &State, t: &Theme) -> El {
@@ -170,6 +176,7 @@ fn queue_list(s: &State, t: &Theme) -> El {
         .w_full()
         .grow(1.)
         .shrink()
+        .min_h(0.)
         .gap(2.)
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -197,6 +204,7 @@ pub(crate) fn queue_panel(s: &State, t: &Theme) -> El {
             col()
                 .w(340.)
                 .h_full()
+                .min_h(0.)
                 .child(
                     row()
                         .w_full()
@@ -222,6 +230,7 @@ pub(crate) fn queue_panel(s: &State, t: &Theme) -> El {
                         .w_full()
                         .grow(1.)
                         .shrink()
+                        .min_h(0.)
                         .padding(8.)
                         .child(queue_list(s, t)),
                 ),
@@ -233,10 +242,11 @@ fn needs_recovery(s: &State) -> bool {
 }
 
 /// Bar pemutar bawah untuk desktop dan tablet.
-pub(crate) fn bar(s: &State, t: &Theme) -> El {
+pub(crate) fn bar(s: &State, t: &Theme, width: f32) -> El {
     if s.title.is_empty() {
         return el().hidden(true);
     }
+    let compact = width < 720.;
     let mut bar = col()
         .w_full()
         .child(el().h(1.).w_full().fill(t.edge))
@@ -250,10 +260,10 @@ pub(crate) fn bar(s: &State, t: &Theme) -> El {
                 .child(title_block(s, t).grow(1.))
                 .child(
                     col()
-                        .w(280.)
+                        .w(if compact { 240. } else { 320. })
                         .gap(4.)
                         .child(progress(s, t, 4.))
-                        .child(transport(s, t)),
+                        .child(transport(s, t, compact)),
                 )
                 .child(queue_button(s, t)),
         );
@@ -295,19 +305,7 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
                 .child(
                     pill(if playing { "Jeda" } else { "Putar" }, true, t)
                         .key("toggle")
-                        .on_press(|s: &mut State| {
-                            if let Some(p) = &s.player {
-                                if p.is_playing() {
-                                    p.pause()
-                                } else {
-                                    if s.ended {
-                                        p.seek(0.);
-                                        s.ended = false;
-                                    }
-                                    p.play()
-                                }
-                            }
-                        }),
+                        .on_press(|s: &mut State| s.toggle_playback()),
                 ),
         )
         .child(row().w_full().px(12.).pb(8.).gap(8.).child(recovery(s, t)))
@@ -329,7 +327,7 @@ fn big_wave(seed: &str, t: &Theme) -> El {
 }
 
 /// Layar pemutar penuh untuk ponsel.
-pub(crate) fn screen(s: &State, t: &Theme) -> El {
+pub(crate) fn screen(s: &State, t: &Theme, width: f32) -> El {
     let mut page = col()
         .w_full()
         .h_full()
@@ -364,6 +362,7 @@ pub(crate) fn screen(s: &State, t: &Theme) -> El {
                 .w_full()
                 .grow(1.)
                 .shrink()
+                .min_h(0.)
                 .radius(12.)
                 .border(1., t.edge)
                 .center()
@@ -386,13 +385,14 @@ pub(crate) fn screen(s: &State, t: &Theme) -> El {
                 ),
         )
         .child(progress(s, t, 4.))
-        .child(transport(s, t))
+        .child(transport(s, t, width < 480.))
         .child(recovery(s, t));
     if s.queue_open {
         page = page.child(
             col()
                 .w_full()
                 .h(220.)
+                .min_h(0.)
                 .gap(8.)
                 .child(
                     text(format!("Antrean · {}", s.queue.len()))

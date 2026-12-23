@@ -1,25 +1,37 @@
 //! Isi layar di dalam shell. Hanya membaca State dan mengirim perintah.
 
 use super::controls::{pill, search_bar, wave};
-use super::theme::{self, Layout, Theme};
+use super::layout::Layout;
+use super::theme::{self, Theme};
 use crate::state::{Route, State, pick};
 use rune::{El, ScrollSpec, TextEdit, col, el, row, text};
 use voidwave_sources::Track;
 
-fn page() -> El {
-    col()
+fn page(layout: Layout) -> El {
+    let padding = match layout {
+        Layout::Mobile => 16.,
+        Layout::Medium => 24.,
+        Layout::Wide => 32.,
+    };
+    let page = col()
         .w_full()
         .grow(1.)
         .shrink()
-        .padding(16.)
+        .min_h(0.)
+        .padding(padding)
         .gap(16.)
         .scroll(ScrollSpec {
             stick_bottom: false,
-        })
+        });
+    if layout == Layout::Wide {
+        page.max_w(1200.).self_center()
+    } else {
+        page
+    }
 }
 
 pub(crate) fn home(_: &State, t: &Theme, layout: Layout) -> El {
-    page()
+    page(layout)
         .child(
             text("Jelajahi YouTube Music")
                 .font(theme::display())
@@ -80,7 +92,7 @@ fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
         })
         .child(
             text(name)
-                .font(rune::TextStyle::new(18., 500.))
+                .font(theme::mood())
                 .color(t.ink)
                 .grow(1.)
                 .truncate(),
@@ -89,7 +101,7 @@ fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
 }
 
 pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
-    let mut list = page().gap(8.);
+    let mut list = page(layout).gap(8.);
     if layout.is_mobile() {
         list = list.child(search_bar(s, t));
     }
@@ -167,8 +179,8 @@ fn result_row(index: usize, track: &Track, status: &'static str, t: &Theme) -> E
         .child(text(status).font(theme::caption()).color(t.primary))
 }
 
-pub(crate) fn library(s: &State, t: &Theme) -> El {
-    let mut list = page()
+pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
+    let mut list = page(layout)
         .child(text("Pustaka").font(theme::display()).color(t.ink))
         .child(
             col()

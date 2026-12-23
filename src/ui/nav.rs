@@ -1,7 +1,8 @@
 //! Shell navigasi responsif: top bar, sidebar, rail, dan tab bawah.
 
 use super::controls::{nav_item, pill, rail_item, search_bar, section_header, tab_item};
-use super::theme::{self, Layout, Theme};
+use super::layout::Layout;
+use super::theme::{self, Theme};
 use crate::state::{Route, State};
 use rune::{El, col, el, row, spacer, text};
 

@@ -114,6 +114,28 @@ impl State {
         }
     }
 
+    /// Menggeser posisi audio tanpa melewati awal.
+    pub(crate) fn seek_by(&mut self, seconds: f64) {
+        if let Some(p) = &self.player {
+            p.seek((p.time() + seconds).max(0.));
+        }
+    }
+
+    /// Memutar atau menjeda; lagu yang selesai dimulai dari awal.
+    pub(crate) fn toggle_playback(&mut self) {
+        if let Some(p) = &self.player {
+            if p.is_playing() {
+                p.pause()
+            } else {
+                if self.ended {
+                    p.seek(0.);
+                    self.ended = false;
+                }
+                p.play()
+            }
+        }
+    }
+
     pub(crate) fn search(&mut self) {
         let q = self.query.text.trim().to_owned();
         if self.searching.is_some() {
@@ -263,6 +285,14 @@ mod tests {
         assert_eq!(s.route, Route::Home);
         s.go(Route::Home);
         assert!(s.back_stack.is_empty());
+    }
+
+    #[test]
+    fn transport_commands_are_safe_without_a_player() {
+        let mut s = State::default();
+        s.seek_by(-10.);
+        s.toggle_playback();
+        assert!(s.player.is_none());
     }
 
     #[test]

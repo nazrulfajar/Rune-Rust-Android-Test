@@ -2,30 +2,6 @@
 
 use rune::{Color, TextStyle, hex};
 
-/// Breakpoint shell menurut design.md: tab bawah, rail, sidebar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Layout {
-    Mobile,
-    Medium,
-    Wide,
-}
-
-impl Layout {
-    pub(crate) fn for_width(width: f32) -> Self {
-        if width < 600. {
-            Self::Mobile
-        } else if width < 960. {
-            Self::Medium
-        } else {
-            Self::Wide
-        }
-    }
-
-    pub(crate) fn is_mobile(self) -> bool {
-        self == Self::Mobile
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct Theme {
     pub(crate) canvas: Color,
@@ -67,6 +43,10 @@ pub(crate) fn body() -> TextStyle {
 
 pub(crate) fn emphasis() -> TextStyle {
     TextStyle::new(16., 500.)
+}
+
+pub(crate) fn mood() -> TextStyle {
+    TextStyle::new(18., 500.)
 }
 
 pub(crate) fn label() -> TextStyle {

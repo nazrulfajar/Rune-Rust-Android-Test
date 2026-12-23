@@ -2,26 +2,33 @@
 //! Tanpa logika pemutaran.
 
 mod controls;
+mod layout;
 mod nav;
 mod player;
 mod screens;
 mod theme;
 
 use crate::state::{Route, State};
+use layout::Layout;
 use rune::{Cx, El, col, row};
-use theme::{Layout, Theme};
+use theme::Theme;
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     let theme = Theme::dark();
     let [top, right, bottom, left] = cx.safe_area();
-    let layout = Layout::for_width(cx.window_width() - left - right);
+    let width = cx.window_width() - left - right;
+    let layout = Layout::for_width(width);
     let body = if layout.is_mobile() && s.route == Route::Player {
-        col().w_full().grow(1.).child(player::screen(s, &theme))
+        col()
+            .w_full()
+            .grow(1.)
+            .min_h(0.)
+            .child(player::screen(s, &theme, width))
     } else {
         let content = match s.route {
             Route::Home => screens::home(s, &theme, layout),
             Route::Search => screens::search(s, &theme, layout),
-            Route::Library => screens::library(s, &theme),
+            Route::Library => screens::library(s, &theme, layout),
             // Hanya mungkin setelah jendela ponsel diperlebar saat pemutar terbuka.
             Route::Player => screens::home(s, &theme, layout),
         };
@@ -29,21 +36,21 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             row()
                 .w_full()
                 .grow(1.)
+                .min_h(0.)
                 .child(content)
                 .child(player::queue_panel(s, &theme))
         } else {
             content
         };
-        let surface = if cx.keyboard_inset() != 0. {
-            rune::el().hidden(true)
-        } else if layout.is_mobile() {
+        let surface = if layout.is_mobile() {
             player::mini(s, &theme)
         } else {
-            player::bar(s, &theme)
+            player::bar(s, &theme, width)
         };
         let main = col()
             .grow(1.)
             .shrink()
+            .min_h(0.)
             .child(nav::topbar(s, &theme, layout))
             .child(content)
             .child(surface);
@@ -51,16 +58,19 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             Layout::Mobile => col()
                 .w_full()
                 .grow(1.)
+                .min_h(0.)
                 .child(main)
                 .child(nav::tabbar(s, &theme)),
             Layout::Medium => row()
                 .w_full()
                 .grow(1.)
+                .min_h(0.)
                 .child(nav::rail(s, &theme))
                 .child(main),
             Layout::Wide => row()
                 .w_full()
                 .grow(1.)
+                .min_h(0.)
                 .child(nav::sidebar(s, &theme))
                 .child(main),
         }
@@ -79,6 +89,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::TextEdit;
     use voidwave_sources::Track;
 
     fn app(size: (f32, f32), state: State) -> rune::Runtime<State> {
@@ -90,6 +101,17 @@ mod tests {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(0.02);
+    }
+
+    fn with_track() -> State {
+        let mut state = State {
+            title: "A".into(),
+            ..State::default()
+        };
+        state
+            .queue
+            .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
+        state
     }
 
     #[test]
@@ -156,15 +178,52 @@ mod tests {
     }
 
     #[test]
-    fn queue_panel_toggles_on_wide_windows() {
-        let mut state = State {
-            title: "A".into(),
+    fn search_from_the_search_tab_fills_results() {
+        let state = State {
+            route: Route::Search,
+            results: vec![Track::new("A", "B", "abc-123_AAA")],
             ..State::default()
         };
-        state
-            .queue
-            .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
-        let mut rt = app((1200., 800.), state);
+        let mut rt = app((360., 740.), state);
+        rt.frame(0.);
+        assert!(rt.find("track-0").is_some());
+    }
+
+    #[test]
+    fn query_survives_tab_changes() {
+        let state = State {
+            query: TextEdit::new("senja"),
+            ..State::default()
+        };
+        let mut rt = app((360., 740.), state);
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        click(&mut rt, "nav-home");
+        assert_eq!(rt.state.query.text, "senja");
+    }
+
+    #[test]
+    fn library_offers_only_available_actions() {
+        let mut rt = app((360., 740.), State::default());
+        rt.frame(0.);
+        click(&mut rt, "nav-library");
+        assert_eq!(rt.state.route, Route::Library);
+        assert!(rt.find("file").is_some());
+    }
+
+    #[test]
+    fn queue_survives_tab_changes() {
+        let mut rt = app((360., 740.), with_track());
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        click(&mut rt, "nav-home");
+        assert!(!rt.state.queue.is_empty());
+        assert_eq!(rt.state.queue.current_index(), Some(0));
+    }
+
+    #[test]
+    fn queue_panel_toggles_on_wide_windows() {
+        let mut rt = app((1200., 800.), with_track());
         rt.frame(0.);
         click(&mut rt, "queue-toggle");
         assert!(rt.state.queue_open);
@@ -176,11 +235,7 @@ mod tests {
 
     #[test]
     fn player_screen_opens_from_the_mini_player() {
-        let state = State {
-            title: "A".into(),
-            ..State::default()
-        };
-        let mut rt = app((360., 740.), state);
+        let mut rt = app((360., 740.), with_track());
         rt.frame(0.);
         click(&mut rt, "player-open");
         assert_eq!(rt.state.route, Route::Player);
@@ -188,19 +243,5 @@ mod tests {
         assert!(rt.state.queue_open);
         click(&mut rt, "player-back");
         assert_eq!(rt.state.route, Route::Home);
-    }
-
-    #[test]
-    fn queue_survives_tab_changes() {
-        let mut state = State::default();
-        state
-            .queue
-            .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
-        let mut rt = app((360., 740.), state);
-        rt.frame(0.);
-        click(&mut rt, "nav-search");
-        click(&mut rt, "nav-home");
-        assert!(!rt.state.queue.is_empty());
-        assert_eq!(rt.state.queue.current_index(), Some(0));
     }
 }
