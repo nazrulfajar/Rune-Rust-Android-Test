@@ -39,12 +39,13 @@ fn frame(layout: Layout) -> El {
 }
 
 pub(crate) fn home(_: &State, t: &Theme, layout: Layout, width: f32) -> El {
+    let heading = if layout == Layout::Wide {
+        theme::hero()
+    } else {
+        theme::display()
+    };
     page(layout)
-        .child(
-            text("Jelajahi YouTube Music")
-                .font(theme::display())
-                .color(t.ink),
-        )
+        .child(text("Jelajahi YouTube Music").font(heading).color(t.ink))
         .child(
             text("Pilih suasana untuk mulai mencari.")
                 .font(theme::body())
@@ -76,9 +77,15 @@ fn mood_grid(width: f32, layout: Layout, t: &Theme) -> El {
 }
 
 /// Kartu suasana per baris dari lebar konten yang tersedia.
+/// Panduan hanya mengizinkan 1, 2 (2 × 2) atau 4 kolom.
 fn mood_columns(available: f32) -> usize {
     const MIN_CARD: f32 = 240.;
-    (((available.max(MIN_CARD) + 8.) / (MIN_CARD + 8.)).floor() as usize).clamp(1, 4)
+    let fit = ((available.max(0.) + 8.) / (MIN_CARD + 8.)).floor() as usize;
+    match fit {
+        0 | 1 => 1,
+        2 | 3 => 2,
+        _ => 4,
+    }
 }
 
 fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
@@ -202,7 +209,7 @@ mod tests {
         assert_eq!(mood_columns(328.), 1);
         assert_eq!(mood_columns(534.), 2);
         assert_eq!(mood_columns(647.), 2);
-        assert_eq!(mood_columns(875.), 3);
+        assert_eq!(mood_columns(875.), 2);
         assert_eq!(mood_columns(1180.), 4);
     }
 }
@@ -237,10 +244,9 @@ pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
                 )
                 .child(pill("Buka antrean", false, t).key("open-queue").on_press(
                     move |s: &mut State| {
+                        s.queue_open = true;
                         if layout.is_mobile() {
                             s.go(crate::state::Route::Player);
-                        } else {
-                            s.queue_open = true;
                         }
                     },
                 )),

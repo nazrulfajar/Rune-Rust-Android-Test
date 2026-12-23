@@ -174,6 +174,7 @@ pub(crate) fn tabbar(s: &State, t: &Theme) -> El {
                 .w_full()
                 .h(56.)
                 .items_center()
+                .role("tablist")
                 .child(tab_item(Route::Home, "Beranda", s.route == Route::Home, t).key("nav-home"))
                 .child(
                     tab_item(Route::Search, "Cari", s.route == Route::Search, t).key("nav-search"),

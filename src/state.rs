@@ -142,8 +142,7 @@ impl State {
         if let Some(p) = &self.player
             && let Some(duration) = p.duration()
         {
-            let target = (fraction.clamp(0., 1.) as f64 * duration).clamp(0., duration);
-            p.seek(target);
+            p.seek(seek_target(fraction, duration));
         }
     }
 
@@ -301,6 +300,11 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     changed
 }
 
+/// Posisi tujuan seek dari fraksi bilah dan durasi yang diketahui.
+fn seek_target(fraction: f32, duration: f64) -> f64 {
+    (fraction.clamp(0., 1.) as f64 * duration).clamp(0., duration)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +322,13 @@ mod tests {
         assert_eq!(s.route, Route::Home);
         s.go(Route::Home);
         assert!(s.back_stack.is_empty());
+    }
+
+    #[test]
+    fn seek_target_stays_inside_the_track() {
+        assert_eq!(seek_target(0.5, 200.), 100.);
+        assert_eq!(seek_target(-1., 200.), 0.);
+        assert_eq!(seek_target(2., 200.), 200.);
     }
 
     #[test]

@@ -29,6 +29,10 @@ impl Theme {
     }
 }
 
+pub(crate) fn hero() -> TextStyle {
+    TextStyle::new(40., 600.)
+}
+
 pub(crate) fn display() -> TextStyle {
     TextStyle::new(24., 600.)
 }

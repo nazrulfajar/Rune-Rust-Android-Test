@@ -100,6 +100,18 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
         .pb(bottom.max(cx.keyboard_inset()))
         .pl(left)
         .pr(right)
+        .on_back_gesture(
+            |s: &mut State, event: rune::BackGestureEvent, _: &mut rune::Tx| {
+                if event != rune::BackGestureEvent::Committed {
+                    return;
+                }
+                if s.queue_open {
+                    s.queue_open = false;
+                } else if s.route != Route::Home || !s.back_stack.is_empty() {
+                    s.back();
+                }
+            },
+        )
         .child(body)
 }
 
@@ -264,6 +276,51 @@ mod tests {
     }
 
     #[test]
+    fn system_back_follows_the_route_history() {
+        let mut rt = app((360., 740.), State::default());
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        rt.back_gesture(rune::BackGestureEvent::Committed);
+        rt.frame(0.02);
+        assert_eq!(rt.state.route, Route::Home);
+    }
+
+    #[test]
+    fn system_back_closes_the_queue_first() {
+        let mut rt = app((360., 740.), with_track());
+        rt.frame(0.);
+        click(&mut rt, "player-open");
+        click(&mut rt, "queue-toggle");
+        assert!(rt.state.queue_open);
+        rt.back_gesture(rune::BackGestureEvent::Committed);
+        rt.frame(0.02);
+        assert!(!rt.state.queue_open);
+        assert_eq!(rt.state.route, Route::Player);
+    }
+
+    #[test]
+    fn library_opens_the_queue_on_mobile() {
+        let mut rt = app((360., 740.), with_track());
+        rt.frame(0.);
+        click(&mut rt, "nav-library");
+        click(&mut rt, "open-queue");
+        assert_eq!(rt.state.route, Route::Player);
+        assert!(rt.state.queue_open);
+    }
+
+    #[test]
+    fn long_titles_do_not_break_the_player() {
+        let state = State {
+            route: Route::Player,
+            title: "Judul lagu yang sangat panjang ".repeat(8),
+            ..State::default()
+        };
+        let mut rt = app((320., 640.), state);
+        rt.frame(0.);
+        assert!(rt.find("player-back").is_some());
+    }
+
+    #[test]
     fn player_route_covers_the_shell() {
         let state = State {
             route: Route::Player,
@@ -302,5 +359,7 @@ mod tests {
         for key in ["toggle", "back10", "forward10", "seek"] {
             assert!(rt.find(key).is_some(), "missing {key}");
         }
+        assert!(rt.find("prev").is_none());
+        assert!(rt.find("next").is_none());
     }
 }

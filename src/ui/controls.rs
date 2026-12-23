@@ -124,6 +124,7 @@ pub(crate) fn rail_item(
         .focusable(true)
         .label(label)
         .role("link")
+        .help(label)
         .on_press(move |s: &mut State| s.go(route))
         .child(
             el().size(48., 48.)

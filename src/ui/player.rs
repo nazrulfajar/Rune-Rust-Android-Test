@@ -3,11 +3,16 @@
 use super::controls::{pill, queue_row};
 use super::theme::{self, Theme};
 use crate::state::{Route, State};
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, LiveRegion, ScrollSpec, Tx, col, el, row, text};
 
 fn clock(t: f64) -> String {
-    let seconds = t as u64;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
+    let seconds = t.max(0.) as u64;
+    let (hours, minutes, secs) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{secs:02}")
+    } else {
+        format!("{minutes}:{secs:02}")
+    }
 }
 
 fn info(s: &State) -> String {
@@ -15,6 +20,15 @@ fn info(s: &State) -> String {
         "Menyiapkan audio…".to_owned()
     } else {
         s.detail.clone()
+    }
+}
+
+/// Kegagalan memakai warna krem; petunjuk dan waktu tetap muted.
+fn detail_color(s: &State, t: &Theme) -> rune::Color {
+    if s.player.is_none() && s.loading.is_none() {
+        t.ink
+    } else {
+        t.muted
     }
 }
 
@@ -26,10 +40,22 @@ fn title_block(s: &State, t: &Theme) -> El {
             text(s.title.clone())
                 .font(theme::emphasis())
                 .color(t.ink)
-                .live_region(rune::LiveRegion::Polite)
+                .live_region(LiveRegion::Polite)
                 .truncate(),
         )
-        .child(text(info(s)).font(theme::label()).color(t.muted).truncate())
+        .child(
+            text(info(s))
+                .font(theme::label())
+                .color(detail_color(s, t))
+                .live_region(LiveRegion::Polite)
+                .truncate(),
+        )
+}
+
+fn played_fraction(time: f64, duration: Option<f64>) -> f32 {
+    duration
+        .map(|d| (time / d.max(1.)).clamp(0., 1.) as f32)
+        .unwrap_or(0.)
 }
 
 fn progress(s: &State, t: &Theme) -> El {
@@ -37,9 +63,7 @@ fn progress(s: &State, t: &Theme) -> El {
         return el().hidden(true);
     };
     let total = p.duration();
-    let played = total
-        .map(|d| (p.time() / d.max(1.)).clamp(0., 1.) as f32)
-        .unwrap_or(0.);
+    let played = played_fraction(p.time(), total);
     row()
         .w_full()
         .gap(8.)
@@ -61,15 +85,13 @@ fn progress(s: &State, t: &Theme) -> El {
         )
 }
 
-/// Bilah geser dengan area sentuh 48 unit; ketuk atau seret untuk seek.
+/// Bilah geser dengan area sentuh 48 unit; ketuk, seret, atau panah untuk seek.
 fn seek_bar(s: &State, t: &Theme) -> El {
     let Some(p) = &s.player else {
         return el().hidden(true);
     };
     let total = p.duration();
-    let played = total
-        .map(|d| (p.time() / d.max(1.)).clamp(0., 1.) as f32)
-        .unwrap_or(0.);
+    let played = played_fraction(p.time(), total);
     row()
         .w_full()
         .gap(8.)
@@ -83,6 +105,11 @@ fn seek_bar(s: &State, t: &Theme) -> El {
                 .focusable(true)
                 .label("Posisi putar")
                 .role("slider")
+                .range_value(played as f64, 0., 1.)
+                .on_set_value(|s: &mut State, value: f64, _: &mut Tx| {
+                    s.seek_to_fraction(value as f32)
+                })
+                .on_step(|s: &mut State, delta: i32, _: &mut Tx| s.seek_by(delta as f64 * 5.))
                 .on_any_press(
                     |s: &mut State, _: rune::PointerButton, p: rune::PointerEvent, _: &mut Tx| {
                         if p.w > 0. {
@@ -123,7 +150,14 @@ fn seek_button(label: &'static str, seconds: f32, t: &Theme) -> El {
         .on_press(move |s: &mut State| s.seek_by(seconds as f64))
 }
 
-fn transport(s: &State, t: &Theme, compact: bool) -> El {
+#[derive(Clone, Copy, PartialEq)]
+enum Controls {
+    Full,
+    Compact,
+    Minimal,
+}
+
+fn transport(s: &State, t: &Theme, controls: Controls) -> El {
     let Some(p) = &s.player else {
         return el().hidden(true);
     };
@@ -148,27 +182,43 @@ fn transport(s: &State, t: &Theme, compact: bool) -> El {
     } else {
         el().hidden(true)
     };
-    let center = row()
-        .gap(8.)
-        .items_center()
-        .child(back)
-        .child(play)
-        .child(forward);
-    if compact {
-        col().w_full().gap(8.).child(center).child(
+    match controls {
+        Controls::Full => {
+            let center = row()
+                .gap(8.)
+                .items_center()
+                .child(back)
+                .child(play)
+                .child(forward);
             row()
                 .w_full()
                 .items_center()
                 .child(row().grow(1.).justify_end().child(previous))
-                .child(row().grow(1.).justify_start().child(next)),
-        )
-    } else {
-        row()
+                .child(center)
+                .child(row().grow(1.).justify_start().child(next))
+        }
+        Controls::Compact => {
+            let center = row()
+                .gap(8.)
+                .items_center()
+                .justify_center()
+                .child(back)
+                .child(play)
+                .child(forward);
+            col().w_full().gap(8.).child(center).child(
+                row()
+                    .w_full()
+                    .items_center()
+                    .child(row().grow(1.).justify_end().child(previous))
+                    .child(row().grow(1.).justify_start().child(next)),
+            )
+        }
+        Controls::Minimal => row()
             .w_full()
             .items_center()
             .child(row().grow(1.).justify_end().child(previous))
-            .child(center)
-            .child(row().grow(1.).justify_start().child(next))
+            .child(play)
+            .child(row().grow(1.).justify_start().child(next)),
     }
 }
 
@@ -176,41 +226,57 @@ fn needs_recovery(s: &State) -> bool {
     s.player.is_none() && s.loading.is_none() && !s.queue.is_empty()
 }
 
+fn retry_button(t: &Theme) -> El {
+    pill("Coba lagi", false, t)
+        .key("retry")
+        .on_press(|s: &mut State| {
+            if let Some(index) = s.queue.current_index() {
+                s.play(index);
+            }
+        })
+}
+
+fn skip_button(t: &Theme) -> El {
+    pill("Lewati", false, t)
+        .key("skip")
+        .on_press(|s: &mut State| s.play_next())
+}
+
+fn official_button(t: &Theme) -> El {
+    pill("Buka di YouTube Music", true, t)
+        .key("official")
+        .on_press(|s: &mut State, tx: &mut Tx| {
+            if let Some(track) = s.queue.current()
+                && tx.open_url(&track.link()).is_err()
+            {
+                s.detail = "Tidak bisa membuka tautan.".into();
+            }
+        })
+}
+
+/// Panel pemulihan bertumpuk untuk ponsel.
 fn recovery(s: &State, t: &Theme) -> El {
     if !needs_recovery(s) {
         return el().hidden(true);
     }
-    let mut actions =
-        row()
-            .gap(8.)
-            .w_full()
-            .child(
-                pill("Coba lagi", false, t)
-                    .key("retry")
-                    .on_press(|s: &mut State| {
-                        if let Some(index) = s.queue.current_index() {
-                            s.play(index);
-                        }
-                    }),
-            );
+    let mut actions = row().gap(8.).w_full().child(retry_button(t));
     if s.queue.has_next() {
-        actions = actions.child(
-            pill("Lewati", false, t)
-                .key("skip")
-                .on_press(|s: &mut State| s.play_next()),
-        );
+        actions = actions.child(skip_button(t));
     }
-    col().w_full().gap(8.).child(actions).child(
-        pill("Buka di YouTube Music", true, t)
-            .key("official")
-            .on_press(|s: &mut State, tx: &mut Tx| {
-                if let Some(track) = s.queue.current()
-                    && tx.open_url(&track.link()).is_err()
-                {
-                    s.detail = "Tidak bisa membuka tautan.".into();
-                }
-            }),
-    )
+    col()
+        .w_full()
+        .gap(8.)
+        .child(actions)
+        .child(official_button(t))
+}
+
+/// Aksi pemulihan sebaris agar bar desktop tetap 72–88 unit.
+fn recovery_inline(s: &State, t: &Theme) -> El {
+    let mut actions = row().gap(8.).items_center().child(retry_button(t));
+    if s.queue.has_next() {
+        actions = actions.child(skip_button(t));
+    }
+    actions.child(official_button(t))
 }
 
 fn queue_button(s: &State, t: &Theme) -> El {
@@ -279,11 +345,12 @@ pub(crate) fn queue_panel(s: &State, t: &Theme) -> El {
                                 .color(t.ink)
                                 .grow(1.),
                         )
-                        .child(
-                            pill("Tutup", false, t)
-                                .key("queue-close")
-                                .on_press(|s: &mut State| s.queue_open = false),
-                        ),
+                        .child(pill("Tutup", false, t).key("queue-close").on_press(
+                            |s: &mut State, tx: &mut Tx| {
+                                s.queue_open = false;
+                                tx.focus("queue-toggle", true);
+                            },
+                        )),
                 )
                 .child(el().h(1.).w_full().fill(t.edge))
                 .child(
@@ -303,47 +370,56 @@ pub(crate) fn bar(s: &State, t: &Theme, width: f32) -> El {
     if s.title.is_empty() {
         return el().hidden(true);
     }
-    let compact = width < 720.;
-    let mut bar = col()
+    let main = if needs_recovery(s) {
+        row()
+            .w_full()
+            .py(12.)
+            .px(16.)
+            .gap(16.)
+            .items_center()
+            .child(title_block(s, t).grow(1.))
+            .child(recovery_inline(s, t))
+    } else {
+        let controls = if width < 720. {
+            Controls::Minimal
+        } else {
+            Controls::Full
+        };
+        row()
+            .w_full()
+            .py(10.)
+            .px(16.)
+            .gap(16.)
+            .items_center()
+            .child(title_block(s, t).grow(1.))
+            .child(
+                col()
+                    .w(if width < 720. { 200. } else { 320. })
+                    .gap(4.)
+                    .child(progress(s, t))
+                    .child(transport(s, t, controls)),
+            )
+            .child(queue_button(s, t))
+    };
+    col()
         .w_full()
         .child(el().h(1.).w_full().fill(t.edge))
-        .child(
-            row()
-                .w_full()
-                .py(10.)
-                .px(16.)
-                .gap(16.)
-                .items_center()
-                .child(title_block(s, t).grow(1.))
-                .child(
-                    col()
-                        .w(if compact { 240. } else { 320. })
-                        .gap(4.)
-                        .child(progress(s, t))
-                        .child(transport(s, t, compact)),
-                )
-                .child(queue_button(s, t)),
-        );
-    if needs_recovery(s) {
-        bar = bar.child(row().w_full().px(16.).pb(10.).gap(8.).child(recovery(s, t)));
-    }
-    bar
+        .child(main)
 }
 
-/// Mini player ponsel di atas tab bawah.
+/// Mini player ponsel di atas tab bawah, atau panel pemulihan saat gagal.
 pub(crate) fn mini(s: &State, t: &Theme) -> El {
     if s.title.is_empty() {
         return el().hidden(true);
     }
+    if needs_recovery(s) {
+        return col()
+            .w_full()
+            .child(el().h(1.).w_full().fill(t.edge))
+            .child(row().w_full().px(12.).py(8.).gap(8.).child(recovery(s, t)));
+    }
     let playing = s.player.as_ref().is_some_and(|p| p.is_playing());
-    let toggle = if s.player.is_some() {
-        pill(if playing { "Jeda" } else { "Putar" }, true, t)
-            .key("toggle")
-            .on_press(|s: &mut State| s.toggle_playback())
-    } else {
-        el().hidden(true)
-    };
-    let mut surface = col()
+    col()
         .w_full()
         .child(el().h(1.).w_full().fill(t.edge))
         .child(
@@ -366,12 +442,12 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
                         .child(title_block(s, t).grow(1.))
                         .child(text("›").font(theme::track()).color(t.muted)),
                 )
-                .child(toggle),
-        );
-    if needs_recovery(s) {
-        surface = surface.child(row().w_full().px(12.).pb(8.).gap(8.).child(recovery(s, t)));
-    }
-    surface
+                .child(
+                    pill(if playing { "Jeda" } else { "Putar" }, true, t)
+                        .key("toggle")
+                        .on_press(|s: &mut State| s.toggle_playback()),
+                ),
+        )
 }
 
 fn big_wave(seed: &str, t: &Theme) -> El {
@@ -402,7 +478,15 @@ fn screen_header(s: &State, t: &Theme) -> El {
                 .label("Kembali")
                 .border(1., t.edge)
                 .key("player-back")
-                .on_press(|s: &mut State| s.back())
+                .on_press(|s: &mut State, tx: &mut Tx| {
+                    let opener = if s.back_stack.last() == Some(&Route::Library) {
+                        "open-queue"
+                    } else {
+                        "player-open"
+                    };
+                    s.back();
+                    tx.focus(opener, true);
+                })
                 .child(text("‹").font(theme::track()).color(t.ink)),
         )
         .child(
@@ -428,13 +512,15 @@ fn artwork(s: &State, t: &Theme) -> El {
             text(s.title.clone())
                 .font(theme::track())
                 .color(t.ink)
+                .live_region(LiveRegion::Polite)
                 .max_lines(2)
                 .w_full(),
         )
         .child(
             text(info(s))
                 .font(theme::label())
-                .color(t.muted)
+                .color(detail_color(s, t))
+                .live_region(LiveRegion::Polite)
                 .truncate()
                 .w_full(),
         )
@@ -453,7 +539,15 @@ pub(crate) fn screen(s: &State, t: &Theme, width: f32) -> El {
         .child(screen_header(s, t))
         .child(artwork(s, t))
         .child(seek_bar(s, t))
-        .child(transport(s, t, width < 480.))
+        .child(transport(
+            s,
+            t,
+            if width < 480. {
+                Controls::Compact
+            } else {
+                Controls::Full
+            },
+        ))
         .child(recovery(s, t));
     if s.queue_open {
         page = page.child(
@@ -469,4 +563,24 @@ pub(crate) fn screen(s: &State, t: &Theme, width: f32) -> El {
         );
     }
     page
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_handles_unknown_duration() {
+        assert_eq!(played_fraction(30., Some(60.)), 0.5);
+        assert_eq!(played_fraction(30., None), 0.);
+        assert_eq!(played_fraction(90., Some(60.)), 1.);
+        assert_eq!(played_fraction(-1., Some(60.)), 0.);
+    }
+
+    #[test]
+    fn clock_includes_hours() {
+        assert_eq!(clock(65.), "1:05");
+        assert_eq!(clock(3661.), "1:01:01");
+        assert_eq!(clock(-5.), "0:00");
+    }
 }
