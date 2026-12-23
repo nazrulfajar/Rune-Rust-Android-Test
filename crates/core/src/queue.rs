@@ -40,6 +40,16 @@ impl<T> Queue<T> {
         self.entries.is_empty()
     }
 
+    /// Jumlah item dalam antrean.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Semua item dalam urutan putar, termasuk yang sudah lewat.
+    pub fn entries(&self) -> &[T] {
+        &self.entries
+    }
+
     /// Posisi aktif bila antrean berisi.
     pub fn current_index(&self) -> Option<usize> {
         self.current
@@ -135,6 +145,13 @@ mod tests {
         assert_eq!(q.current_index(), None);
         assert_eq!(q.previous(), None);
         assert!(!q.has_next());
+    }
+
+    #[test]
+    fn entries_expose_order_and_length() {
+        let q = queue(&["a", "b", "c"]);
+        assert_eq!(q.len(), 3);
+        assert_eq!(q.entries(), ["a", "b", "c"]);
     }
 
     #[test]

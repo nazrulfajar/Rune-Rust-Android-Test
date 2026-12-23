@@ -15,36 +15,55 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     let theme = Theme::dark();
     let [top, right, bottom, left] = cx.safe_area();
     let layout = Layout::for_width(cx.window_width() - left - right);
-    let main = col()
-        .grow(1.)
-        .shrink()
-        .child(nav::topbar(s, &theme, layout))
-        .child(match s.route {
+    let body = if layout.is_mobile() && s.route == Route::Player {
+        col().w_full().grow(1.).child(player::screen(s, &theme))
+    } else {
+        let content = match s.route {
             Route::Home => screens::home(s, &theme, layout),
             Route::Search => screens::search(s, &theme, layout),
             Route::Library => screens::library(s, &theme),
-        })
-        .child(if cx.keyboard_inset() == 0. {
-            player::deck(s, &theme)
+            // Hanya mungkin setelah jendela ponsel diperlebar saat pemutar terbuka.
+            Route::Player => screens::home(s, &theme, layout),
+        };
+        let content = if !layout.is_mobile() && s.queue_open {
+            row()
+                .w_full()
+                .grow(1.)
+                .child(content)
+                .child(player::queue_panel(s, &theme))
         } else {
+            content
+        };
+        let surface = if cx.keyboard_inset() != 0. {
             rune::el().hidden(true)
-        });
-    let body = match layout {
-        Layout::Mobile => col()
-            .w_full()
+        } else if layout.is_mobile() {
+            player::mini(s, &theme)
+        } else {
+            player::bar(s, &theme)
+        };
+        let main = col()
             .grow(1.)
-            .child(main)
-            .child(nav::tabbar(s, &theme)),
-        Layout::Medium => row()
-            .w_full()
-            .grow(1.)
-            .child(nav::rail(s, &theme))
-            .child(main),
-        Layout::Wide => row()
-            .w_full()
-            .grow(1.)
-            .child(nav::sidebar(s, &theme))
-            .child(main),
+            .shrink()
+            .child(nav::topbar(s, &theme, layout))
+            .child(content)
+            .child(surface);
+        match layout {
+            Layout::Mobile => col()
+                .w_full()
+                .grow(1.)
+                .child(main)
+                .child(nav::tabbar(s, &theme)),
+            Layout::Medium => row()
+                .w_full()
+                .grow(1.)
+                .child(nav::rail(s, &theme))
+                .child(main),
+            Layout::Wide => row()
+                .w_full()
+                .grow(1.)
+                .child(nav::sidebar(s, &theme))
+                .child(main),
+        }
     };
     col()
         .w_full()
@@ -77,6 +96,7 @@ mod tests {
     fn mobile_tabs_switch_routes() {
         let mut rt = app((360., 740.), State::default());
         rt.frame(0.);
+        assert!(rt.find("tabbar").is_some());
         click(&mut rt, "nav-search");
         assert_eq!(rt.state.route, Route::Search);
         click(&mut rt, "nav-library");
@@ -89,6 +109,7 @@ mod tests {
     fn rail_switches_routes_on_tablet_width() {
         let mut rt = app((768., 800.), State::default());
         rt.frame(0.);
+        assert!(rt.find("rail").is_some());
         click(&mut rt, "nav-library");
         assert_eq!(rt.state.route, Route::Library);
     }
@@ -97,8 +118,23 @@ mod tests {
     fn sidebar_switches_routes_on_wide_windows() {
         let mut rt = app((1200., 800.), State::default());
         rt.frame(0.);
+        assert!(rt.find("sidebar").is_some());
         click(&mut rt, "nav-search");
         assert_eq!(rt.state.route, Route::Search);
+    }
+
+    #[test]
+    fn shell_variant_follows_width() {
+        for (width, key) in [
+            (320., "tabbar"),
+            (460., "tabbar"),
+            (768., "rail"),
+            (1200., "sidebar"),
+        ] {
+            let mut rt = app((width, 800.), State::default());
+            rt.frame(0.);
+            assert!(rt.find(key).is_some(), "width {width} missing {key}");
+        }
     }
 
     #[test]
@@ -117,6 +153,37 @@ mod tests {
         click(&mut rt, "nav-search");
         click(&mut rt, "search");
         assert!(rt.state.message.contains("160"));
+    }
+
+    #[test]
+    fn queue_panel_toggles_on_wide_windows() {
+        let mut state = State::default();
+        state.title = "A".into();
+        state
+            .queue
+            .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
+        let mut rt = app((1200., 800.), state);
+        rt.frame(0.);
+        click(&mut rt, "queue-toggle");
+        assert!(rt.state.queue_open);
+        assert!(rt.find("queue-close").is_some());
+        click(&mut rt, "queue-close");
+        assert!(!rt.state.queue_open);
+        assert!(rt.find("queue-close").is_none());
+    }
+
+    #[test]
+    fn player_screen_opens_from_the_mini_player() {
+        let mut state = State::default();
+        state.title = "A".into();
+        let mut rt = app((360., 740.), state);
+        rt.frame(0.);
+        click(&mut rt, "player-open");
+        assert_eq!(rt.state.route, Route::Player);
+        click(&mut rt, "queue-toggle");
+        assert!(rt.state.queue_open);
+        click(&mut rt, "player-back");
+        assert_eq!(rt.state.route, Route::Home);
     }
 
     #[test]

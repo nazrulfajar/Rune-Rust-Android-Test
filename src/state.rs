@@ -76,6 +76,7 @@ pub(crate) enum Route {
     Home,
     Search,
     Library,
+    Player,
 }
 
 #[derive(Default)]
@@ -94,6 +95,7 @@ pub(crate) struct State {
     pub(crate) ended: bool,
     pub(crate) route: Route,
     pub(crate) back_stack: Vec<Route>,
+    pub(crate) queue_open: bool,
 }
 
 impl State {

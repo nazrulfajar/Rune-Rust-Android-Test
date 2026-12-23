@@ -10,6 +10,7 @@ pub(crate) fn route_title(route: Route) -> &'static str {
         Route::Home => "Beranda",
         Route::Search => "Cari",
         Route::Library => "Pustaka",
+        Route::Player => "Pemutar",
     }
 }
 
@@ -103,6 +104,7 @@ fn session_status(s: &State, t: &Theme) -> El {
 
 pub(crate) fn sidebar(s: &State, t: &Theme) -> El {
     row()
+        .key("sidebar")
         .h_full()
         .child(
             col()
@@ -133,6 +135,7 @@ pub(crate) fn sidebar(s: &State, t: &Theme) -> El {
 
 pub(crate) fn rail(s: &State, t: &Theme) -> El {
     row()
+        .key("rail")
         .h_full()
         .child(
             col()
@@ -167,6 +170,7 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
 
 pub(crate) fn tabbar(s: &State, t: &Theme) -> El {
     col()
+        .key("tabbar")
         .w_full()
         .child(el().h(1.).w_full().fill(t.edge))
         .child(
