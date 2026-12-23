@@ -270,7 +270,7 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
                         .key("nav-search"),
                 )
                 .child(
-                    rail_item(Route::Library, "Pustaka", s.route == Route::Library, t)
+                    rail_item(Route::Library, "Pustaka", "P", s.route == Route::Library, t)
                         .key("nav-library"),
                 )
                 .child(el().h(24.))
