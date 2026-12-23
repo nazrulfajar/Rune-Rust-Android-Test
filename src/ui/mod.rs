@@ -9,9 +9,9 @@ mod screens;
 mod theme;
 
 use crate::state::{Route, State};
-use layout::Layout;
+use self::layout::Layout;
 use rune::{Cx, El, col, row};
-use theme::Theme;
+use self::theme::Theme;
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     let theme = Theme::dark();
