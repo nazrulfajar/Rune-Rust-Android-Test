@@ -69,6 +69,15 @@ fn picked(s: &mut State, result: Answer<Option<FileHandle>>) {
     }
 }
 
+/// Tujuan navigasi utama. Riwayat kembali disimpan terpisah.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Route {
+    #[default]
+    Home,
+    Search,
+    Library,
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     #[cfg(windows)]
@@ -83,9 +92,26 @@ pub(crate) struct State {
     pub(crate) detail: String,
     pub(crate) queue: Queue<Track>,
     pub(crate) ended: bool,
+    pub(crate) route: Route,
+    pub(crate) back_stack: Vec<Route>,
 }
 
 impl State {
+    /// Berpindah tujuan dan mencatat rute sebelumnya untuk tombol kembali.
+    pub(crate) fn go(&mut self, route: Route) {
+        if self.route != route {
+            self.back_stack.push(self.route);
+            self.route = route;
+        }
+    }
+
+    /// Kembali ke rute sebelumnya bila ada.
+    pub(crate) fn back(&mut self) {
+        if let Some(route) = self.back_stack.pop() {
+            self.route = route;
+        }
+    }
+
     pub(crate) fn search(&mut self) {
         let q = self.query.text.trim().to_owned();
         if self.searching.is_some() {
@@ -221,6 +247,21 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn route_history_returns_to_the_previous_screen() {
+        let mut s = State::default();
+        s.go(Route::Search);
+        s.go(Route::Library);
+        s.back();
+        assert_eq!(s.route, Route::Search);
+        s.back();
+        assert_eq!(s.route, Route::Home);
+        s.back();
+        assert_eq!(s.route, Route::Home);
+        s.go(Route::Home);
+        assert!(s.back_stack.is_empty());
+    }
 
     #[test]
     fn reject_unknown_import() {

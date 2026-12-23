@@ -1,0 +1,135 @@
+//! Komposisi tampilan Rune: shell responsif, layar, dan permukaan pemutar.
+//! Tanpa logika pemutaran.
+
+mod controls;
+mod nav;
+mod player;
+mod screens;
+mod theme;
+
+use crate::state::{Route, State};
+use rune::{Cx, El, col, row};
+use theme::{Layout, Theme};
+
+pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let theme = Theme::dark();
+    let [top, right, bottom, left] = cx.safe_area();
+    let layout = Layout::for_width(cx.window_width() - left - right);
+    let main = col()
+        .grow(1.)
+        .shrink()
+        .child(nav::topbar(s, &theme, layout))
+        .child(match s.route {
+            Route::Home => screens::home(s, &theme, layout),
+            Route::Search => screens::search(s, &theme, layout),
+            Route::Library => screens::library(s, &theme),
+        })
+        .child(if cx.keyboard_inset() == 0. {
+            player::deck(s, &theme)
+        } else {
+            rune::el().hidden(true)
+        });
+    let body = match layout {
+        Layout::Mobile => col()
+            .w_full()
+            .grow(1.)
+            .child(main)
+            .child(nav::tabbar(s, &theme)),
+        Layout::Medium => row()
+            .w_full()
+            .grow(1.)
+            .child(nav::rail(s, &theme))
+            .child(main),
+        Layout::Wide => row()
+            .w_full()
+            .grow(1.)
+            .child(nav::sidebar(s, &theme))
+            .child(main),
+    };
+    col()
+        .w_full()
+        .h_full()
+        .fill(theme.canvas)
+        .pt(top)
+        .pb(bottom.max(cx.keyboard_inset()))
+        .pl(left)
+        .pr(right)
+        .child(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use voidwave_sources::Track;
+
+    fn app(size: (f32, f32), state: State) -> rune::Runtime<State> {
+        rune::Runtime::new(state, view, size, rune::Env::new(true, 2.))
+    }
+
+    fn click(rt: &mut rune::Runtime<State>, key: &str) {
+        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("missing {key}"));
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.02);
+    }
+
+    #[test]
+    fn mobile_tabs_switch_routes() {
+        let mut rt = app((360., 740.), State::default());
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        assert_eq!(rt.state.route, Route::Search);
+        click(&mut rt, "nav-library");
+        assert_eq!(rt.state.route, Route::Library);
+        click(&mut rt, "nav-home");
+        assert_eq!(rt.state.route, Route::Home);
+    }
+
+    #[test]
+    fn rail_switches_routes_on_tablet_width() {
+        let mut rt = app((768., 800.), State::default());
+        rt.frame(0.);
+        click(&mut rt, "nav-library");
+        assert_eq!(rt.state.route, Route::Library);
+    }
+
+    #[test]
+    fn sidebar_switches_routes_on_wide_windows() {
+        let mut rt = app((1200., 800.), State::default());
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        assert_eq!(rt.state.route, Route::Search);
+    }
+
+    #[test]
+    fn back_returns_to_the_previous_route() {
+        let mut rt = app((360., 740.), State::default());
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        click(&mut rt, "top-back");
+        assert_eq!(rt.state.route, Route::Home);
+    }
+
+    #[test]
+    fn search_validation_survives_navigation() {
+        let mut rt = app((360., 740.), State::default());
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        click(&mut rt, "search");
+        assert!(rt.state.message.contains("160"));
+    }
+
+    #[test]
+    fn queue_survives_tab_changes() {
+        let mut state = State::default();
+        state
+            .queue
+            .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
+        let mut rt = app((360., 740.), state);
+        rt.frame(0.);
+        click(&mut rt, "nav-search");
+        click(&mut rt, "nav-home");
+        assert!(!rt.state.queue.is_empty());
+        assert_eq!(rt.state.queue.current_index(), Some(0));
+    }
+}

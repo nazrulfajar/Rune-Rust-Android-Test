@@ -34,7 +34,7 @@ Windows menjalankan pengujian Rust; Android memeriksa tanda tangan APK; macOS me
 
 - `src/lib.rs`: composition root - deklarasi modul, `start()`, dan `android_main!`.
 - `src/state.rs`: state aplikasi, transisi pencarian dan pemutaran, serta polling.
-- `src/ui.rs`: tampilan Rune.
+- `src/ui/`: shell Rune (`mod.rs`), token tema, navigasi, layar, dan permukaan pemutar.
 - `crates/core/src/queue.rs`: model antrean murni (urutan, posisi aktif, batas 500).
 - `crates/core/src/job.rs`: pekerjaan latar (channel, worker, pengambilan hasil).
 - `crates/sources/src/lib.rs`: pencarian, pemilihan stream, serta pembacaan data audio per blok 256 KiB.
