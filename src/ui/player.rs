@@ -362,7 +362,7 @@ fn queue_toggle_pill(s: &State, t: &Theme) -> El {
         } else {
             "Buka antrean"
         })
-        .on_press(|s: &mut State| s.queue_open = !s.queue_open)
+        .on_press(|s: &mut State| s.toggle_queue())
 }
 
 /// Tombol ikon antrean 48 untuk rail dan kepala layar penuh.
@@ -378,7 +378,7 @@ fn queue_toggle_round(s: &State, t: &Theme) -> El {
         } else {
             "Buka antrean"
         })
-        .on_press(|s: &mut State| s.queue_open = !s.queue_open)
+        .on_press(|s: &mut State| s.toggle_queue())
         .child(
             text("\u{2261}")
                 .font(theme::track())
@@ -395,7 +395,7 @@ fn close_button(t: &Theme) -> El {
         .focusable(true)
         .label("Tutup antrean")
         .on_press(|s: &mut State, tx: &mut Tx| {
-            s.queue_open = false;
+            s.close_queue();
             tx.focus("queue-toggle", true);
         })
         .child(text("\u{d7}").font(theme::track()).color(t.ink))
@@ -674,6 +674,18 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
                 .radius(20.)
                 .fill(mini_surface(t))
                 .padding(16.)
+                .gap(8.)
+                .child(
+                    row()
+                        .key("player-open")
+                        .focusable(true)
+                        .label(format!("Buka pemutar: {}", s.title))
+                        .on_press(|s: &mut State| {
+                            s.close_queue();
+                            s.go(Route::Player);
+                        })
+                        .child(text("Buka pemutar").font(theme::label()).color(t.primary)),
+                )
                 .child(recovery_panel(s, t)),
         );
     }
@@ -703,7 +715,10 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
                     .gap(8.)
                     .focusable(true)
                     .label(format!("Buka pemutar: {}", s.title))
-                    .on_press(|s: &mut State| s.go(Route::Player))
+                    .on_press(|s: &mut State| {
+                        s.close_queue();
+                        s.go(Route::Player);
+                    })
                     .child(
                         identity(s, t, theme::title(), theme::label())
                             .grow(1.)
@@ -992,6 +1007,11 @@ fn queue_screen(s: &State, t: &Theme, width: f32) -> El {
         )
         .child(seek_bar(s, t))
         .child(transport(s, t, Controls::Full, play, gap))
+        .child(if needs_recovery(s) {
+            recovery_panel(s, t)
+        } else {
+            el().hidden(true)
+        })
         .child(
             col()
                 .w_full()

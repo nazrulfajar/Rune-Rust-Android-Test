@@ -186,7 +186,7 @@ fn queue_row(s: &State, t: &Theme) -> El {
         .focusable(true)
         .label(format!("Antrean, {count} lagu"))
         .fill(if s.queue_open { t.control } else { t.bar })
-        .on_press(|s: &mut State| s.queue_open = !s.queue_open)
+        .on_press(|s: &mut State| s.toggle_queue())
         .child(text("≡").font(theme::track()).color(if s.queue_open {
             t.highlight
         } else {
@@ -286,7 +286,7 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
                             "Buka antrean"
                         })
                         .fill(if s.queue_open { t.control } else { t.bar })
-                        .on_press(|s: &mut State| s.queue_open = !s.queue_open)
+                        .on_press(|s: &mut State| s.toggle_queue())
                         .child(text("≡").font(theme::track()).color(if s.queue_open {
                             t.highlight
                         } else {

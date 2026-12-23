@@ -120,6 +120,21 @@ impl State {
         }
     }
 
+    /// Membuka atau menutup panel/lembar antrean.
+    pub(crate) fn toggle_queue(&mut self) {
+        self.queue_open = !self.queue_open;
+    }
+
+    /// Membuka antrean.
+    pub(crate) fn open_queue(&mut self) {
+        self.queue_open = true;
+    }
+
+    /// Menutup antrean.
+    pub(crate) fn close_queue(&mut self) {
+        self.queue_open = false;
+    }
+
     /// Mengisi kueri dari kartu suasana lalu mencari.
     pub(crate) fn start_mood(&mut self, query: &str) {
         if self.searching.is_none() {
@@ -176,6 +191,7 @@ impl State {
         if q.contains("://") {
             if !q.to_ascii_lowercase().starts_with("https://") {
                 self.message = "Gunakan URL audio HTTPS.".into();
+                self.results.clear();
                 return;
             }
             if self.loading.is_some() {
@@ -183,10 +199,12 @@ impl State {
             }
             let Ok(url) = url::Url::parse(&q) else {
                 self.message = "URL tidak valid.".into();
+                self.results.clear();
                 return;
             };
             if !url.username().is_empty() || url.password().is_some() {
                 self.message = "Gunakan URL tanpa kredensial.".into();
+                self.results.clear();
                 return;
             }
             self.message.clear();
@@ -200,6 +218,7 @@ impl State {
         }
         if q.is_empty() || q.chars().count() > 160 {
             self.message = "Masukkan 1–160 karakter.".into();
+            self.results.clear();
             return;
         }
         self.results.clear();
@@ -322,6 +341,23 @@ mod tests {
         assert_eq!(s.route, Route::Home);
         s.go(Route::Home);
         assert!(s.back_stack.is_empty());
+    }
+
+    #[test]
+    fn invalid_query_clears_stale_results() {
+        let mut s = State {
+            results: vec![Track::new("A", "B", "abc-123_AAA")],
+            queue: {
+                let mut q = voidwave_core::queue::Queue::default();
+                q.set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
+                q
+            },
+            ..State::default()
+        };
+        s.search();
+        assert!(s.results.is_empty());
+        assert!(s.message.contains("160"));
+        assert!(!s.queue.is_empty());
     }
 
     #[test]

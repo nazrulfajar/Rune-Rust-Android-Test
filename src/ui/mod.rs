@@ -20,7 +20,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     let layout = Layout::for_width(width);
     let content_width = width
         - layout.nav_width()
-        - if s.queue_open && layout == Layout::Wide {
+        - if s.queue_open && !layout.is_mobile() {
             352.
         } else {
             0.
@@ -53,19 +53,23 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(main)
                 .child(player::mini(s, &theme))
                 .child(nav::tabbar(s, &theme)),
-            Layout::Medium => col()
-                .w_full()
-                .grow(1.)
-                .min_h(0.)
-                .child(
-                    row()
-                        .w_full()
-                        .grow(1.)
-                        .min_h(0.)
-                        .child(nav::rail(s, &theme))
-                        .child(main),
-                )
-                .child(player::bar(s, &theme, width)),
+            Layout::Medium => {
+                let mut stage = row()
+                    .w_full()
+                    .grow(1.)
+                    .min_h(0.)
+                    .child(nav::rail(s, &theme))
+                    .child(main);
+                if s.queue_open {
+                    stage = stage.child(player::queue_panel(s, &theme));
+                }
+                col()
+                    .w_full()
+                    .grow(1.)
+                    .min_h(0.)
+                    .child(stage)
+                    .child(player::bar(s, &theme, width))
+            }
             Layout::Wide => {
                 let mut stage = row()
                     .w_full()
@@ -98,13 +102,14 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                 if event != rune::BackGestureEvent::Committed {
                     return false;
                 }
-                if s.queue_open {
-                    s.queue_open = false;
+                if s.route == Route::Player && s.queue_open {
+                    s.close_queue();
                     true
                 } else if s.route != Route::Home || !s.back_stack.is_empty() {
                     s.back();
                     true
                 } else {
+                    s.close_queue();
                     false
                 }
             },
@@ -277,6 +282,15 @@ mod tests {
         click(&mut rt, "player-back");
         assert_eq!(rt.state.route, Route::Home);
         assert!(!rt.state.queue_open);
+    }
+
+    #[test]
+    fn queue_panel_toggles_on_tablet_width() {
+        let mut rt = app((768., 800.), with_title());
+        rt.frame(0.);
+        click(&mut rt, "rail-queue");
+        assert!(rt.state.queue_open);
+        assert!(rt.find("queue-close").is_some());
     }
 
     #[test]

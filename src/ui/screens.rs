@@ -115,7 +115,7 @@ fn row_icon(seed: &str, t: &Theme) -> El {
 
 /// Membuka antrean; di ponsel antrean tampil di layar pemutar.
 fn open_queue(s: &mut State, layout: Layout) {
-    s.queue_open = true;
+    s.open_queue();
     if layout.is_mobile() {
         s.go(Route::Player);
     }

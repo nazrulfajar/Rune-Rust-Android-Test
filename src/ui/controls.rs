@@ -4,7 +4,6 @@ use super::theme::{self, Theme};
 use crate::state::{Route, State};
 use rune::tok::type_;
 use rune::{Current, El, col, el, row, text, text_input};
-use voidwave_sources::Track;
 
 /// Tombol pil 48 unit. Teal hanya untuk satu aksi utama per kelompok.
 pub(crate) fn pill(label: &'static str, primary: bool, t: &Theme) -> El {
@@ -169,55 +168,6 @@ pub(crate) fn tab_item(route: Route, label: &'static str, active: bool, t: &Them
                     theme::caption()
                 })
                 .color(if active { t.ink } else { t.muted }),
-        );
-    if active {
-        item.current(Current::Page)
-    } else {
-        item
-    }
-}
-
-/// Satu baris antrean; seluruh baris memilih lagu itu.
-pub(crate) fn queue_row(index: usize, track: &Track, active: bool, t: &Theme) -> El {
-    let item = row()
-        .key(format!("queue-{index}"))
-        .w_full()
-        .h(56.)
-        .px(8.)
-        .gap(12.)
-        .items_center()
-        .radius(8.)
-        .focusable(true)
-        .label(format!("{} · {}", track.title, track.artist))
-        .on_press(move |s: &mut State| s.play(index))
-        .fill(if active { t.control } else { t.canvas })
-        .child(
-            text(format!("{:02}", index + 1))
-                .font(theme::caption())
-                .color(if active { t.primary } else { t.ash }),
-        )
-        .child(
-            col()
-                .grow(1.)
-                .shrink()
-                .gap(2.)
-                .child(
-                    text(track.title.clone())
-                        .truncate()
-                        .font(theme::emphasis())
-                        .color(if active { t.primary } else { t.ink }),
-                )
-                .child(
-                    text(track.artist.clone())
-                        .truncate()
-                        .font(theme::label())
-                        .color(t.muted),
-                ),
-        )
-        .child(
-            text(if active { "Aktif" } else { "" })
-                .font(theme::caption())
-                .color(t.primary),
         );
     if active {
         item.current(Current::Page)
