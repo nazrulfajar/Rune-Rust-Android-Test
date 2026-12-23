@@ -693,14 +693,10 @@ pub(crate) fn mini(s: &State, t: &Theme, width: f32) -> El {
     }
     let mut buttons = row().items_center();
     if s.player.is_some() {
-        buttons = if width < 360. {
-            buttons.child(mini_toggle(s, t))
-        } else {
-            buttons
-                .child(prev_button(s, t))
-                .child(mini_toggle(s, t))
-                .child(next_button(s, t))
-        };
+        buttons = buttons
+            .child(prev_button(s, t))
+            .child(mini_toggle(s, t))
+            .child(next_button(s, t));
     }
     let title_style = if width < 360. {
         theme::label_bold()

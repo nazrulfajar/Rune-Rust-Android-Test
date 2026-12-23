@@ -350,6 +350,22 @@ mod tests {
     }
 
     #[test]
+    fn mini_controls_fit_at_320() {
+        let mut state = with_title();
+        state.queue.set_tracks(vec![
+            Track::new("A", "B", "abc-123_AAA"),
+            Track::new("C", "D", "def-456_BBB"),
+            Track::new("E", "F", "ghi-789_CCC"),
+        ]);
+        state.queue.select(1);
+        let mut rt = app((320., 740.), state);
+        rt.frame(0.);
+        for key in ["prev", "toggle", "next"] {
+            assert!(rt.find(key).is_some(), "missing {key} at 320");
+        }
+    }
+
+    #[test]
     fn player_route_covers_the_shell() {
         let state = State {
             route: Route::Player,
