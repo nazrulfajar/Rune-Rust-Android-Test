@@ -349,8 +349,23 @@ mod tests {
         assert!(rt.find("player-back").is_some());
     }
 
+    #[cfg(windows)]
     #[test]
     fn mini_controls_fit_at_320() {
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&36u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&[0u8; 16]);
         let mut state = with_title();
         state.queue.set_tracks(vec![
             Track::new("A", "B", "abc-123_AAA"),
@@ -358,6 +373,9 @@ mod tests {
             Track::new("E", "F", "ghi-789_CCC"),
         ]);
         state.queue.select(1);
+        state.player = Some(crate::windows::Player::audio(
+            rune::MediaStream::from_bytes(wav.into(), "audio/wav", "wav").into(),
+        ));
         let mut rt = app((320., 740.), state);
         rt.frame(0.);
         for key in ["prev", "toggle", "next"] {
