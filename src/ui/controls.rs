@@ -1,0 +1,185 @@
+//! Kontrol bersama yang dipakai shell dan layar. Acuan: Voidwave-Apple.figcraft.
+
+use super::theme::{self, Theme};
+use crate::state::{Route, State};
+use rune::tok::type_;
+use rune::{Current, El, col, el, row, text, text_input};
+
+/// Tombol pil 48 unit. Teal hanya untuk satu aksi utama per kelompok.
+pub(crate) fn pill(label: &'static str, primary: bool, t: &Theme) -> El {
+    let (fg, bg) = if primary {
+        (t.canvas, t.primary)
+    } else {
+        (t.ink, t.control)
+    };
+    el().h(48.)
+        .px(16.)
+        .radius(900.)
+        .center()
+        .focusable(true)
+        .label(label)
+        .fill(bg)
+        .child(text(label).font(theme::emphasis()).color(fg))
+}
+
+/// Tombol ikon bulat 48 × 48 dengan nama aksesibel.
+pub(crate) fn icon_button(glyph: &'static str, label: &'static str, t: &Theme) -> El {
+    el().size(48., 48.)
+        .radius(900.)
+        .center()
+        .focusable(true)
+        .label(label)
+        .border(1., t.edge)
+        .child(text(glyph).font(theme::track()).color(t.ink))
+}
+
+/// Bidang kueri dan tombol Cari. Satu instance per pohon UI.
+pub(crate) fn search_bar(s: &State, t: &Theme) -> El {
+    row()
+        .w_full()
+        .gap(8.)
+        .items_center()
+        .child(
+            text_input(&s.query, type_::BODY)
+                .key("query")
+                .label("Cari lagu, artis, atau masukkan URL audio HTTPS")
+                .placeholder("Lagu, artis, atau URL HTTPS", t.ash)
+                .color(t.ink)
+                .grow(1.)
+                .shrink()
+                .h(48.)
+                .padding(14.)
+                .radius(900.)
+                .fill(t.control)
+                .on_edit(|s: &mut State| &mut s.query)
+                .on_submit(|s: &mut State, _| {
+                    s.go(Route::Search);
+                    s.search();
+                }),
+        )
+        .child(
+            pill("Cari", true, t)
+                .key("search")
+                .on_press(|s: &mut State| {
+                    s.go(Route::Search);
+                    s.search();
+                }),
+        )
+}
+
+/// Motif gelombang Voidwave: 15 batang 3 unit dengan sela 3 unit.
+pub(crate) fn wave(seed: &str, coral: bool, t: &Theme) -> El {
+    let mut bars = row().items_center().gap(3.);
+    for i in 0..15 {
+        let h = 6. + ((i * 7 + seed.len() * 3) % 5) as f32 * 4.;
+        let color = if coral && i == 9 { t.coral } else { t.primary };
+        bars = bars.child(el().size(3., h).radius(2.).fill(color));
+    }
+    bars
+}
+
+/// Tujuan sidebar 220 × 48 sesuai set "Tujuan Sidebar".
+pub(crate) fn nav_item(route: Route, label: &'static str, active: bool, t: &Theme) -> El {
+    let item = row()
+        .w_full()
+        .h(48.)
+        .px(12.)
+        .gap(10.)
+        .items_center()
+        .radius(12.)
+        .focusable(true)
+        .label(label)
+        .role("link")
+        .fill(if active { t.control } else { t.bar })
+        .on_press(move |s: &mut State| s.go(route))
+        .child(
+            text(label)
+                .font(if active {
+                    theme::emphasis()
+                } else {
+                    theme::body()
+                })
+                .color(if active { t.ink } else { t.muted }),
+        );
+    if active {
+        item.current(Current::Page)
+    } else {
+        item
+    }
+}
+
+/// Tujuan rail 48 × 48 untuk 600–959.
+pub(crate) fn rail_item(
+    route: Route,
+    label: &'static str,
+    badge: &'static str,
+    active: bool,
+    t: &Theme,
+) -> El {
+    let item = col()
+        .w_full()
+        .items_center()
+        .gap(4.)
+        .focusable(true)
+        .label(label)
+        .role("link")
+        .help(label)
+        .on_press(move |s: &mut State| s.go(route))
+        .child(
+            el().size(48., 48.)
+                .radius(12.)
+                .center()
+                .fill(if active { t.control } else { t.bar })
+                .child(text(badge).font(theme::emphasis()).color(if active {
+                    t.ink
+                } else {
+                    t.muted
+                })),
+        );
+    if active {
+        item.current(Current::Page)
+    } else {
+        item
+    }
+}
+
+/// Tujuan tab bawah 56 unit untuk < 600.
+pub(crate) fn tab_item(route: Route, label: &'static str, active: bool, t: &Theme) -> El {
+    let item = col()
+        .grow(1.)
+        .h_full()
+        .center()
+        .gap(6.)
+        .focusable(true)
+        .label(label)
+        .role("tab")
+        .on_press(move |s: &mut State| s.go(route))
+        .child(
+            el().w(24.)
+                .h(3.)
+                .radius(2.)
+                .fill(if active { t.highlight } else { t.canvas }),
+        )
+        .child(
+            text(label)
+                .font(if active {
+                    theme::emphasis()
+                } else {
+                    theme::caption()
+                })
+                .color(if active { t.ink } else { t.muted }),
+        );
+    if active {
+        item.current(Current::Page)
+    } else {
+        item
+    }
+}
+
+pub(crate) fn section_header(label: &'static str, t: &Theme) -> El {
+    text(label)
+        .font(theme::small())
+        .color(t.ash)
+        .pt(16.)
+        .pl(12.)
+}

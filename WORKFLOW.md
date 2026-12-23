@@ -11,24 +11,39 @@ Jika acuan tak tersedia, tandai bagian terkait BLOCKED. Jangan ubah repo lama.
 
 ## Acuan UI
 
-Untuk perubahan antarmuka, termasuk saat /resume, berikan [design.md](design.md)
-kepada pelaksana, penguji dan reviewer. Saat /audit-parity, pisahkan selisih
-perilaku terhadap Flutter dari selisih tampilan terhadap panduan ini.
+[Voidwave-Apple.figcraft](docs/design/Voidwave-Apple.figcraft) adalah satu-satunya
+acuan desain. Untuk perubahan UI, /resume, /audit-parity dan review UI, buka
+berkas ini di FigCraft atau periksa dengan CLI FigCraft sebelum menilai layar.
+[Petunjuk pencarian frame](design.md) membantu menemukan layar dan komponen.
 
-- **Spesifikasi:** di spec.md dan issue terkait, rujuk bagian panduan yang
-  berlaku dan tulis kriteria penerimaan per layar, keadaan dan platform.
-  Jika cakupan fitur baru bertentangan dengan panduan, catat konflik dan
-  keputusan owner yang berlaku sebelum mengubah perilaku.
-- **Implementasi:** gunakan kembali token dan komponen Rune bersama. Ikuti
-  aturan tata letak, interaksi, aksesibilitas dan fallback platform di panduan.
-- **Pengujian:** simpan bukti revisi yang diuji di .scratch/<slug>/evidence/.
-  Bandingkan tangkapan layar pada lebar logis 320, 460, 768 dan 1.200 dengan
-  panduan. Uji judul panjang, teks diperbesar, antrean satu lagu dan keadaan
-  komponen yang terdampak. Periksa kontras, sasaran sentuh, fokus keyboard
-  dan pembaca layar pada platform terkait. Catat hasil per skenario.
-- **Review:** cocokkan bukti dengan bagian design.md yang dirujuk. Minta
-  REWORK untuk penyimpangan; tandai BLOCKED jika bukti wajib belum tersedia.
-  Ulangi pemeriksaan terdampak bila panduan berubah selama pengerjaan.
+1. **Spesifikasi.** Di `spec.md` dan issue terkait, catat revisi berkas
+   (commit jika bersih, SHA-256 jika ada perubahan lokal), halaman, nama
+   dan ID frame, ukuran, keadaan serta alur yang diuji. Bagikan rujukan
+   yang sama kepada pelaksana, penguji dan reviewer. Pada /audit-parity,
+   tulis hasil di matriks lokal: pisahkan selisih UI terhadap FigCraft
+   dari selisih perilaku terhadap Flutter.
+2. **Implementasi.** Periksa frame Mobile atau Desktop, varian adaptif,
+   komponen, token dan tautan prototipe yang terkait. Gunakan kembali
+   komponen Rune bersama. Batasi fungsi yang diaktifkan sesuai cakupan
+   issue. Jika berkas tak bisa dibuka, desain belum mencakup keadaan
+   wajib, atau ada konflik, tandai bagian terkait BLOCKED. Catat keputusan
+   yang diperlukan dari owner. Perubahan desain yang disetujui harus
+   masuk ke FigCraft sebelum menjadi acuan.
+3. **Pengujian.** Simpan ekspor frame dan tangkapan Rune pada ukuran logis
+   yang sama di `.scratch/<slug>/evidence/`, beserta revisi dan hasil per
+   skenario. Uji layar utama yang terdampak serta lebar adaptif 320, 460,
+   768 dan 1.200. Periksa perubahan ukuran, judul panjang, pembesaran teks,
+   antrean satu lagu, keadaan gagal, navigasi kembali dan kontrol pemutar.
+   Catat pengujian tanpa frame pembanding secara terpisah.
+4. **Aksesibilitas.** Uji kontras teks biasa minimal 4,5:1 dan kontrol
+   penting 3:1, sasaran sentuh minimal 48 × 48 unit logis, fokus keyboard
+   yang terlihat dan kembali ke pemicu, pengurangan gerak serta label
+   pembaca layar. Periksa TalkBack, VoiceOver atau Narrator sesuai platform.
+   Laporkan konflik aksesibilitas untuk diperbaiki di desain.
+5. **Review.** Cocokkan hasil dengan frame dan interaksi pada revisi yang
+   dicatat. Minta REWORK untuk penyimpangan. Tandai BLOCKED jika bukti
+   wajib belum tersedia. Ulangi pemeriksaan yang terdampak saat revisi
+   berubah. Jangan mengubah desain atau gambar pembanding demi meloloskan tes.
 
 ## Siklus koordinator
 

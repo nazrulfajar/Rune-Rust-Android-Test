@@ -69,6 +69,16 @@ fn picked(s: &mut State, result: Answer<Option<FileHandle>>) {
     }
 }
 
+/// Tujuan navigasi utama. Riwayat kembali disimpan terpisah.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Route {
+    #[default]
+    Home,
+    Search,
+    Library,
+    Player,
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     #[cfg(windows)]
@@ -83,9 +93,96 @@ pub(crate) struct State {
     pub(crate) detail: String,
     pub(crate) queue: Queue<Track>,
     pub(crate) ended: bool,
+    pub(crate) route: Route,
+    pub(crate) back_stack: Vec<Route>,
+    pub(crate) queue_open: bool,
 }
 
 impl State {
+    /// Berpindah tujuan dan mencatat rute sebelumnya untuk tombol kembali.
+    pub(crate) fn go(&mut self, route: Route) {
+        if self.route != route {
+            self.back_stack.push(self.route);
+            if self.back_stack.len() > 32 {
+                self.back_stack.remove(0);
+            }
+            self.route = route;
+        }
+    }
+
+    /// Kembali ke rute sebelumnya bila ada.
+    pub(crate) fn back(&mut self) {
+        if self.route == Route::Player {
+            self.queue_open = false;
+        }
+        if let Some(route) = self.back_stack.pop() {
+            self.route = route;
+        }
+    }
+
+    /// Membuka atau menutup panel/lembar antrean.
+    pub(crate) fn toggle_queue(&mut self) {
+        self.queue_open = !self.queue_open;
+    }
+
+    /// Membuka antrean.
+    pub(crate) fn open_queue(&mut self) {
+        self.queue_open = true;
+    }
+
+    /// Menutup antrean.
+    pub(crate) fn close_queue(&mut self) {
+        self.queue_open = false;
+    }
+
+    /// Mengisi kueri dari kartu suasana lalu mencari.
+    pub(crate) fn start_mood(&mut self, query: &str) {
+        if self.searching.is_none() {
+            self.query = TextEdit::new(query);
+            self.go(Route::Search);
+            self.search();
+        }
+    }
+
+    /// Menyalin hasil ke antrean sesi dan memutar pilihan.
+    pub(crate) fn select_result(&mut self, index: usize) {
+        if self.loading.is_none() {
+            self.queue.set_tracks(self.results.clone());
+            self.play(index);
+        }
+    }
+
+    /// Memindahkan posisi putar ke fraksi 0..1 dari durasi yang diketahui.
+    pub(crate) fn seek_to_fraction(&mut self, fraction: f32) {
+        if let Some(p) = &self.player
+            && let Some(duration) = p.duration()
+        {
+            p.seek(seek_target(fraction, duration));
+        }
+    }
+
+    /// Menggeser posisi audio tanpa melewati awal.
+    pub(crate) fn seek_by(&mut self, seconds: f64) {
+        if let Some(p) = &self.player {
+            p.seek((p.time() + seconds).max(0.));
+        }
+    }
+
+    /// Memutar atau menjeda; lagu yang selesai dimulai dari awal.
+    pub(crate) fn toggle_playback(&mut self) {
+        if let Some(p) = &self.player {
+            if p.is_playing() {
+                p.pause()
+            } else {
+                if self.ended {
+                    p.seek(0.);
+                    self.ended = false;
+                }
+                p.play()
+            }
+        }
+    }
+
     pub(crate) fn search(&mut self) {
         let q = self.query.text.trim().to_owned();
         if self.searching.is_some() {
@@ -94,6 +191,7 @@ impl State {
         if q.contains("://") {
             if !q.to_ascii_lowercase().starts_with("https://") {
                 self.message = "Gunakan URL audio HTTPS.".into();
+                self.results.clear();
                 return;
             }
             if self.loading.is_some() {
@@ -101,10 +199,12 @@ impl State {
             }
             let Ok(url) = url::Url::parse(&q) else {
                 self.message = "URL tidak valid.".into();
+                self.results.clear();
                 return;
             };
             if !url.username().is_empty() || url.password().is_some() {
                 self.message = "Gunakan URL tanpa kredensial.".into();
+                self.results.clear();
                 return;
             }
             self.message.clear();
@@ -118,6 +218,7 @@ impl State {
         }
         if q.is_empty() || q.chars().count() > 160 {
             self.message = "Masukkan 1–160 karakter.".into();
+            self.results.clear();
             return;
         }
         self.results.clear();
@@ -218,9 +319,71 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     changed
 }
 
+/// Posisi tujuan seek dari fraksi bilah dan durasi yang diketahui.
+fn seek_target(fraction: f32, duration: f64) -> f64 {
+    (fraction.clamp(0., 1.) as f64 * duration).clamp(0., duration)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn route_history_returns_to_the_previous_screen() {
+        let mut s = State::default();
+        s.go(Route::Search);
+        s.go(Route::Library);
+        s.back();
+        assert_eq!(s.route, Route::Search);
+        s.back();
+        assert_eq!(s.route, Route::Home);
+        s.back();
+        assert_eq!(s.route, Route::Home);
+        s.go(Route::Home);
+        assert!(s.back_stack.is_empty());
+    }
+
+    #[test]
+    fn invalid_query_clears_stale_results() {
+        let mut s = State {
+            results: vec![Track::new("A", "B", "abc-123_AAA")],
+            queue: {
+                let mut q = voidwave_core::queue::Queue::default();
+                q.set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
+                q
+            },
+            ..State::default()
+        };
+        s.search();
+        assert!(s.results.is_empty());
+        assert!(s.message.contains("160"));
+        assert!(!s.queue.is_empty());
+    }
+
+    #[test]
+    fn seek_target_stays_inside_the_track() {
+        assert_eq!(seek_target(0.5, 200.), 100.);
+        assert_eq!(seek_target(-1., 200.), 0.);
+        assert_eq!(seek_target(2., 200.), 200.);
+    }
+
+    #[test]
+    fn back_from_the_player_closes_the_queue() {
+        let mut s = State::default();
+        s.go(Route::Player);
+        s.queue_open = true;
+        s.back();
+        assert_eq!(s.route, Route::Home);
+        assert!(!s.queue_open);
+    }
+
+    #[test]
+    fn transport_commands_are_safe_without_a_player() {
+        let mut s = State::default();
+        s.seek_by(-10.);
+        s.toggle_playback();
+        assert!(s.player.is_none());
+    }
 
     #[test]
     fn reject_unknown_import() {
