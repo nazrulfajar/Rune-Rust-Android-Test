@@ -136,6 +136,13 @@ mod tests {
         rt.frame(0.02);
     }
 
+    fn with_title() -> State {
+        State {
+            title: "A".into(),
+            ..State::default()
+        }
+    }
+
     fn with_track() -> State {
         let mut state = State {
             title: "A".into(),
@@ -256,7 +263,7 @@ mod tests {
 
     #[test]
     fn queue_panel_toggles_on_wide_windows() {
-        let mut rt = app((1200., 800.), with_track());
+        let mut rt = app((1200., 800.), with_title());
         rt.frame(0.);
         click(&mut rt, "queue-toggle");
         assert!(rt.state.queue_open);
@@ -268,7 +275,7 @@ mod tests {
 
     #[test]
     fn player_screen_opens_from_the_mini_player() {
-        let mut rt = app((360., 740.), with_track());
+        let mut rt = app((360., 740.), with_title());
         rt.frame(0.);
         click(&mut rt, "player-open");
         assert_eq!(rt.state.route, Route::Player);
@@ -291,7 +298,7 @@ mod tests {
 
     #[test]
     fn system_back_closes_the_queue_first() {
-        let mut rt = app((360., 740.), with_track());
+        let mut rt = app((360., 740.), with_title());
         rt.frame(0.);
         click(&mut rt, "player-open");
         click(&mut rt, "queue-toggle");
