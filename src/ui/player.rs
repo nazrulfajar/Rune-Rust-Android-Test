@@ -663,7 +663,7 @@ pub(crate) fn bar(s: &State, t: &Theme, width: f32) -> El {
 
 /// Mini player ponsel 64 radius 20 tepat di atas tab (frame 2085, set 1211),
 /// atau panel pemulihan saat gagal.
-pub(crate) fn mini(s: &State, t: &Theme) -> El {
+pub(crate) fn mini(s: &State, t: &Theme, width: f32) -> El {
     if s.title.is_empty() {
         return el().hidden(true);
     }
@@ -678,6 +678,8 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
                 .child(
                     row()
                         .key("player-open")
+                        .h(48.)
+                        .items_center()
                         .focusable(true)
                         .label(format!("Buka pemutar: {}", s.title))
                         .on_press(|s: &mut State| {
@@ -691,11 +693,20 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
     }
     let mut buttons = row().items_center();
     if s.player.is_some() {
-        buttons = buttons
-            .child(prev_button(s, t))
-            .child(mini_toggle(s, t))
-            .child(next_button(s, t));
+        buttons = if width < 360. {
+            buttons.child(mini_toggle(s, t))
+        } else {
+            buttons
+                .child(prev_button(s, t))
+                .child(mini_toggle(s, t))
+                .child(next_button(s, t))
+        };
     }
+    let title_style = if width < 360. {
+        theme::label_bold()
+    } else {
+        theme::title()
+    };
     let mut surface = col().w_full().radius(20.).fill(mini_surface(t)).child(
         row()
             .w_full()
@@ -720,7 +731,7 @@ pub(crate) fn mini(s: &State, t: &Theme) -> El {
                         s.go(Route::Player);
                     })
                     .child(
-                        identity(s, t, theme::title(), theme::label())
+                        identity(s, t, title_style, theme::label())
                             .grow(1.)
                             .shrink()
                             .min_w(0.),

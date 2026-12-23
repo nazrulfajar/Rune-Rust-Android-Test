@@ -51,7 +51,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .grow(1.)
                 .min_h(0.)
                 .child(main)
-                .child(player::mini(s, &theme))
+                .child(player::mini(s, &theme, width))
                 .child(nav::tabbar(s, &theme)),
             Layout::Medium => {
                 let mut stage = row()
@@ -102,14 +102,13 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                 if event != rune::BackGestureEvent::Committed {
                     return false;
                 }
-                if s.route == Route::Player && s.queue_open {
+                if s.queue_open {
                     s.close_queue();
                     true
                 } else if s.route != Route::Home || !s.back_stack.is_empty() {
                     s.back();
                     true
                 } else {
-                    s.close_queue();
                     false
                 }
             },
@@ -291,6 +290,18 @@ mod tests {
         click(&mut rt, "rail-queue");
         assert!(rt.state.queue_open);
         assert!(rt.find("queue-close").is_some());
+    }
+
+    #[test]
+    fn system_back_closes_the_tablet_queue_first() {
+        let mut rt = app((768., 800.), with_title());
+        rt.frame(0.);
+        click(&mut rt, "rail-queue");
+        assert!(rt.state.queue_open);
+        rt.back_gesture(rune::BackGestureEvent::Committed);
+        rt.frame(0.02);
+        assert!(!rt.state.queue_open);
+        assert_eq!(rt.state.route, Route::Home);
     }
 
     #[test]

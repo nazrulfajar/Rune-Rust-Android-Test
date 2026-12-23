@@ -66,6 +66,10 @@ pub(crate) fn label() -> TextStyle {
     TextStyle::new(14., 500.)
 }
 
+pub(crate) fn label_bold() -> TextStyle {
+    TextStyle::new(14., 600.)
+}
+
 pub(crate) fn caption() -> TextStyle {
     TextStyle::new(13., 500.)
 }
