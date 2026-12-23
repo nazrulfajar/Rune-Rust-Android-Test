@@ -26,6 +26,7 @@ fn title_block(s: &State, t: &Theme) -> El {
             text(s.title.clone())
                 .font(theme::emphasis())
                 .color(t.ink)
+                .live_region(rune::LiveRegion::Polite)
                 .truncate(),
         )
         .child(text(info(s)).font(theme::label()).color(t.muted).truncate())

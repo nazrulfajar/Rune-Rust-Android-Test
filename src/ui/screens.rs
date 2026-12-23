@@ -4,7 +4,7 @@ use super::controls::{pill, search_bar, wave};
 use super::layout::Layout;
 use super::theme::{self, Theme};
 use crate::state::{State, pick};
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, LiveRegion, ScrollSpec, col, el, row, text};
 use voidwave_sources::Track;
 
 fn padding(layout: Layout) -> f32 {
@@ -129,6 +129,7 @@ pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
             text(s.message.clone())
                 .font(theme::body())
                 .color(t.ink)
+                .live_region(LiveRegion::Polite)
                 .w_full(),
         );
     }
