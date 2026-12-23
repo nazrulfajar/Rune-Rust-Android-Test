@@ -57,9 +57,9 @@ components:
 
 Voidwave memakai satu antarmuka berbahasa Indonesia di Android, iOS, dan Windows. Pengguna bisa membuka file lokal, mencari lagu di YouTube Music, atau memasukkan URL audio HTTPS langsung. Ketiga jalur berakhir di panel pemutar yang sama.
 
-Struktur navigasi memakai Spotify dan YouTube Music sebagai acuan pola untuk desktop dan ponsel: sidebar di layar lebar, tab bawah di ponsel, pemutar yang selalu terlihat, dan antrean yang bisa dibuka tanpa kehilangan konteks. Acuan itu hanya untuk susunan dan interaksi. Warna, tipografi, bentuk, dan motif gelombang tetap milik Voidwave sesuai panduan ini.
+Struktur navigasi memakai Spotify dan YouTube Music sebagai acuan pola untuk desktop dan ponsel: sidebar di layar lebar, tab bawah di ponsel, pemutar yang selalu terlihat selama ada lagu aktif, dan antrean yang bisa dibuka tanpa kehilangan konteks. Acuan itu hanya untuk susunan dan interaksi. Warna, tipografi, bentuk, dan motif gelombang tetap milik Voidwave sesuai panduan ini.
 
-Dokumen ini menetapkan **arah desain baru**: identitas visual dari Allfeat, struktur shell dari pola Spotify dan YouTube Music. Antarmuka di [src/ui.rs](src/ui.rs) masih memakai latar biru gelap dan empat warna suasana. Panduan ini mempertahankan alur dan motif gelombang Voidwave, lalu menyatukan warnanya dalam tema gelap. Cakupan fitur mengikuti [README](README.md).
+Dokumen ini menetapkan **arah desain baru**: identitas visual dari Allfeat, struktur shell dari pola Spotify dan YouTube Music. Antarmuka Rune di [src/ui/](src/ui/) memakai token tema panduan ini. Panduan ini mempertahankan alur dan motif gelombang Voidwave dalam tema gelap. Cakupan fitur mengikuti [README](README.md).
 
 Prioritas layar berubah sesuai aktivitas. Saat baru dibuka, tonjolkan pencarian dan empat pilihan suasana. Setelah pengguna memilih lagu, pertahankan panel pemutar di bawah selama hasil pencarian bergulir. Pencarian berikutnya boleh mengubah daftar tanpa mengubah identitas lagu yang sedang terdengar.
 
@@ -120,10 +120,11 @@ Angka 600 dan 960 di sini menggantikan perkiraan awal 600/1000 di rencana rewrit
 │ Cari        │                                                │                 │
 │ Pustaka     │                                                │ Berikutnya      │
 │             │                                                │ 03 Kota Tidur   │
+│             │                                                │    Nadi         │
 │ SESI INI    │                                                │                 │
 │ Antrean 6   │                                                │                 │
 ├─────────────┴────────────────────────────────────────────────┴─────────────────┤
-│ [‹][−10][Jeda][+10][›]  Gelombang Tenang · Laut Dalam  1:08 ━╸ 3:42 [Antrean]  │
+│ Gelombang Tenang · Laut Dalam   [‹][−10][Jeda][+10][›]  1:08 ━╸ 3:42  [Antrean]│
 └────────────────────────────────────────────────────────────────────────────────┘
 
 < 600
@@ -178,15 +179,15 @@ Hanya tujuan berstatus **Sekarang** (cakupan shell issue 2–3) yang dirender di
 
 - Top bar ringkas berisi judul tab aktif dan aksi **Cari** (kecuali di tab Cari). **Buka file** ada di Pustaka.
 - Tab bawah tiga tujuan: **Beranda**, **Cari**, **Pustaka**. Indikator aktif berupa bentuk atau label tebal dan teal, bukan hanya warna.
-- Mini player setinggi minimal 56 unit berada tepat di atas tab bawah selama ada lagu aktif. Ketuk untuk membuka layar pemutar penuh; tombol Putar/Jeda tetap bisa diakses langsung.
+- Mini player setinggi 56–64 unit berada tepat di atas tab bawah selama ada lagu aktif. Ketuk untuk membuka layar pemutar penuh; tombol Putar/Jeda tetap bisa diakses langsung.
 - Saat papan ketik muncul, konten menyusut dan mini player serta tab bawah tetap terlihat, terdorong di atas papan ketik. Jangan menutupi bidang masukan.
-- Layar pemutar penuh memuat judul panjang maksimal dua baris, artis/sumber, bilah cari dengan area sentuh 48 unit, lima kontrol transport, tombol antrean, dan bagian antrean di bawahnya.
+- Layar pemutar penuh memuat judul panjang maksimal dua baris, artis/sumber, bilah geser dengan area sentuh 48 unit, lima kontrol transport, tombol antrean, dan bagian antrean di bawahnya.
 - Kembali menutup pemutar penuh (termasuk bagian antreannya) sebelum berpindah tab atau keluar aplikasi. Fokus keyboard kembali ke tombol pembuka.
 
 ### Aksesibilitas dan fokus
 
 - Setiap tujuan, tombol ikon, dan kontrol transport punya nama aksesibel lengkap dalam bahasa Indonesia.
-- Urutan fokus mengikuti shell aktif. Sidebar/rail: sidebar atau rail, top bar, konten, panel antrean, bar pemutar. Tab bawah: top bar, konten, mini player, tab bawah. Layar penuh atau lembar antrean dibaca berurutan setelah dibuka, lalu fokus kembali ke tombol pembuka.
+- Urutan fokus mengikuti shell aktif. Sidebar/rail: sidebar atau rail, top bar, konten, panel antrean, bar pemutar. Tab bawah: top bar, konten, mini player, tab bawah. Layar pemutar penuh dibaca berurutan setelah dibuka; baris antrean inline adalah tab stop biasa setelah kontrol transport, lalu fokus kembali ke tombol pembuka saat layar ditutup.
 - Umumkan perubahan lagu dan kegagalan sekali, bukan waktu yang berubah tiap detik.
 - Target sentuh minimal 48 × 48 unit. Garis fokus krem 2 unit dengan celah arang 2 unit dan tidak terpotong.
 - Keadaan aktif, sedang diputar, dan gagal selalu punya teks atau bentuk pendamping.
@@ -205,7 +206,7 @@ Kartu dan panel memakai garis dalam 1 unit `edge`. Tombol utama memakai garis da
 | Kartu suasana dan panel pemutar | Radius 12, isi 16 unit di ponsel dan hingga 24 di layar lebar |
 | Hasil pencarian | Baris datar dalam satu daftar, tinggi minimum 64, pemisah 1 unit |
 | Bilah progres | Tinggi 4, ujung bulat radius 2; hanya menampilkan posisi di panel bawah |
-| Bilah cari di layar penuh | Visual 4 unit di dalam area sentuh 48 unit |
+| Bilah geser (layar pemutar penuh) | Visual 4 unit di dalam area sentuh 48 unit |
 
 Sediakan sasaran sentuh minimal 48 × 48 unit logis. Ikon 20–24 unit boleh berada di dalam sasaran yang lebih besar. Untuk fokus keyboard, gunakan garis luar krem 2 unit dengan celah arang 2 unit. Pastikan garis fokus tidak terpotong di tepi daftar.
 
@@ -213,7 +214,7 @@ Sediakan sasaran sentuh minimal 48 × 48 unit logis. Ikon 20–24 unit boleh ber
 
 ### Top bar dan pencarian
 
-Top bar adalah satu-satunya bilah aplikasi di luar layar. Di ≥ 600, ia berisi tombol kembali bila ada riwayat, judul layar, bidang pencarian, dan tombol **Cari**. Di < 600, ia berisi judul tab dan aksi **Cari**; bidang pencarian tampil di layar Cari. Merek tinggal di sidebar atau rail, bukan di top bar. **Buka file** hanya ada di Pustaka. Gunakan label aksesibel “Cari lagu, artis, atau masukkan URL audio HTTPS” dan contoh singkat “Lagu, artis, atau URL HTTPS”. Jika sempit, letakkan tombol Cari di bawah bidang.
+Top bar adalah satu-satunya bilah aplikasi di luar layar. Di ≥ 600, ia berisi tombol kembali bila ada riwayat, judul layar, bidang pencarian, dan tombol **Cari**. Di < 600, ia berisi judul tab dan aksi **Cari**; bidang pencarian tampil di layar Cari. Merek tinggal di sidebar atau rail; di < 600 top bar memakai judul tab tanpa merek. **Buka file** hanya ada di Pustaka. Gunakan label aksesibel “Cari lagu, artis, atau masukkan URL audio HTTPS” dan contoh singkat “Lagu, artis, atau URL HTTPS”. Jika sempit, letakkan tombol Cari di bawah bidang.
 
 | Masukan | Respons |
 | --- | --- |
@@ -237,7 +238,7 @@ Pertahankan motif Voidwave berupa 15 batang selebar 3 unit dengan sela 3 unit. B
 
 ### Hasil dan antrean
 
-Setiap baris memuat nomor urut, judul, dan artis. Seluruh baris dapat dipilih. Memilih hasil menyalin daftar tersebut ke antrean sesi dan mulai memutar lagu pilihan. Jika pengguna mencari lagi, cocokkan penanda aktif berdasarkan identitas lagu, karena nomor baris bisa sama di daftar berbeda.
+Setiap baris hasil dan antrean memuat nomor urut, judul, dan artis; blok lagu aktif di atas antrean boleh tanpa nomor. Seluruh baris dapat dipilih. Memilih hasil menyalin daftar tersebut ke antrean sesi dan mulai memutar lagu pilihan. Jika pengguna mencari lagi, cocokkan penanda aktif berdasarkan identitas lagu, karena nomor baris bisa sama di daftar berbeda.
 
 Tampilkan **Diputar** dengan ikon gelombang teal saat audio berjalan dan **Dijeda** dengan ikon jeda saat berhenti sementara. Jika lagu aktif tidak ada di hasil baru, cukup tunjukkan di panel bawah. Setelah lagu selesai, lanjutkan ke lagu berikutnya bila tersedia.
 
@@ -254,7 +255,7 @@ Tampilkan **Diputar** dengan ikon gelombang teal saat audio berjalan dan **Dijed
 | Lagu YouTube Music gagal dimuat | Pertahankan judul dan alasan kegagalan. Sediakan **Coba lagi**, **Lewati** jika ada lagu berikutnya, serta **Buka di YouTube Music** untuk tautan resmi. |
 | File atau URL langsung gagal | Tampilkan alasan yang tersedia dan arahkan pengguna ke **Buka file** atau bidang URL sesuai sumber. |
 
-Urutan kontrol: **Lagu sebelumnya · Mundur 10 detik · Putar/Jeda · Maju 10 detik · Lagu berikutnya**. Sembunyikan perpindahan lagu yang tidak tersedia tanpa menggeser tombol tengah. Bilah progres panel bawah hanya menunjukkan posisi; bilah cari di layar penuh memakai area sentuh 48 unit. Gunakan tombol `−10` dan `+10` untuk berpindah waktu.
+Urutan kontrol: **Lagu sebelumnya · Mundur 10 detik · Putar/Jeda · Maju 10 detik · Lagu berikutnya**. Sembunyikan perpindahan lagu yang tidak tersedia tanpa menggeser tombol tengah. Bilah progres panel bawah hanya menunjukkan posisi dan tidak dapat di-seek; bilah geser di layar pemutar penuh memakai area sentuh 48 unit. Gunakan tombol `−10` dan `+10` untuk berpindah waktu.
 
 Berikan nama lengkap pada setiap tombol ikon. Umumkan pergantian judul dan kegagalan kepada pembaca layar satu kali. Hindari membacakan waktu yang berubah setiap detik.
 
@@ -268,7 +269,7 @@ Berikan nama lengkap pada setiap tombol ikon. Umumkan pergantian judul dan kegag
 | Mini player | Tinggi 56–64, judul satu baris, tombol Putar/Jeda 48 |
 | Bar pemutar desktop | Tinggi 72–88; info di kiri, progres dan transport di kolom kontrol, tombol antrean di kanan |
 | Panel antrean | Lebar 320–360; header dengan tombol tutup; baris minimum 56 |
-| Bilah cari pemutar | Area sentuh 48 unit dengan garis visual 4 unit; ketuk atau seret untuk seek |
+| Bilah geser pemutar | Hanya di layar pemutar penuh; area sentuh 48 unit dengan garis visual 4 unit; ketuk atau seret untuk seek |
 | Top bar | Tinggi 56; tombol kembali 48; pencarian mengisi ruang tersisa |
 
 ## Do's and Don'ts
@@ -278,7 +279,7 @@ Berikan nama lengkap pada setiap tombol ikon. Umumkan pergantian judul dan kegag
 - Uji lebar 320, 460, 768, dan 1.200 unit dengan judul panjang, teks diperbesar, dan antrean satu lagu.
 - Pastikan pencarian kedua, hasil kosong, dan gangguan jaringan tetap menyisakan akses ke pemutar aktif.
 - Periksa urutan fokus di Windows serta label kontrol dengan TalkBack dan VoiceOver.
-- Pertahankan pola yang sudah dikenal pengguna: sidebar di desktop, tab bawah di ponsel, dan permukaan pemutar yang selalu terlihat (mini player atau bar bawah).
+- Pertahankan pola yang sudah dikenal pengguna: sidebar di desktop, tab bawah di ponsel, dan permukaan pemutar yang selalu terlihat saat ada lagu aktif (mini player atau bar bawah).
 - Uji navigasi dengan riwayat kembali, judul panjang, teks diperbesar, dan keyboard.
 
 **Hindari**
