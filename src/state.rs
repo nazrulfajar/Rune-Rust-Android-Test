@@ -60,7 +60,6 @@ fn picked(s: &mut State, result: Answer<Option<FileHandle>>) {
     match result {
         Ok(Some(file)) => {
             s.pending_local = Some(file.name().to_owned());
-            s.playback.begin_load();
             s.loading = Some(worker(move || local(file)));
         }
         Ok(None) => {}
@@ -163,8 +162,7 @@ impl State {
         let generation = self.playback.generation();
         self.playback.sync_progress(generation, position, duration);
         if let Some(target) = self.playback.seek_fraction(fraction)
-            && let Some(p) = &self.player
-        {
+            && let Some(p) = &self.player {
             p.seek(target.as_secs_f64());
         }
     }
@@ -182,8 +180,7 @@ impl State {
         let generation = self.playback.generation();
         self.playback.sync_progress(generation, position, duration);
         if let Some(target) = self.playback.seek_by((seconds * 1000.0) as i64)
-            && let Some(p) = &self.player
-        {
+            && let Some(p) = &self.player {
             p.seek(target.as_secs_f64());
         }
     }
@@ -277,6 +274,41 @@ impl State {
     }
 }
 
+/// Menerapkan hasil pemuatan latar; impor lokal hanya commit setelah Ok dan
+/// tidak menyentuh generation/player lama selama masih menunggu.
+fn loading_completed(s: &mut State, result: Answer<MediaSource>) {
+    match result {
+        Ok(source) => {
+            let generation = if s.pending_local.is_some() {
+                s.playback.begin_load()
+            } else {
+                s.playback.generation()
+            };
+            if s.playback.loaded(generation, None) {
+                if let Some(name) = s.pending_local.take() {
+                    s.queue.clear();
+                    s.title = name;
+                    s.detail = "File lokal".into();
+                }
+                let p = Player::audio(source);
+                p.play();
+                s.player = Some(p);
+                s.playback.note_playing(generation);
+            }
+            s.pending_local = None;
+        }
+        Err(e) => {
+            let was_local = s.pending_local.take().is_some();
+            let error = PlaybackError::from_message(e);
+            if !was_local {
+                let generation = s.playback.generation();
+                s.playback.failed(generation, error);
+            }
+            s.detail = error.message().into();
+        }
+    }
+}
+
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     #[cfg(windows)]
@@ -297,30 +329,7 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if let Some(result) = take(&mut s.loading) {
-        match result {
-            Ok(source) => {
-                let generation = s.playback.generation();
-                if s.playback.loaded(generation, None) {
-                    if let Some(name) = s.pending_local.take() {
-                        s.queue.clear();
-                        s.title = name;
-                        s.detail = "File lokal".into();
-                    }
-                    let p = Player::audio(source);
-                    p.play();
-                    s.player = Some(p);
-                    s.playback.note_playing(generation);
-                }
-                s.pending_local = None;
-            }
-            Err(e) => {
-                s.pending_local = None;
-                let generation = s.playback.generation();
-                let error = PlaybackError::from_message(e);
-                s.playback.failed(generation, error);
-                s.detail = error.message().into();
-            }
-        }
+        loading_completed(s, result);
         changed = true;
     }
     let observed = s.player.as_ref().map(|p| {
@@ -335,8 +344,7 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
                 s.playback.note_playing(generation);
                 if let Some(position) = valid_duration(time) {
                     let duration = duration.and_then(valid_duration);
-                    s.playback
-                        .sync_progress(generation, position, duration);
+                    s.playback.sync_progress(generation, position, duration);
                 }
                 tx.wake_after(Duration::from_millis(250));
                 changed = true;
@@ -494,7 +502,7 @@ mod tests {
         assert_eq!(s.queue.len(), 1);
         assert_eq!(s.queue.current_index(), Some(0));
         assert_eq!(s.queue.current().map(|t| t.title.as_str()), Some("A"));
-        assert_eq!(s.playback.state(), PlaybackState::Loading { generation: 1 });
+        assert_eq!(s.playback.state(), PlaybackState::Empty);
         assert!(s.loading.is_some());
         assert_eq!(s.pending_local.as_deref(), Some("lagu.wav"));
     }
@@ -513,6 +521,68 @@ mod tests {
         assert_eq!(s.playback.state(), PlaybackState::Empty);
         assert!(s.loading.is_none());
         assert!(s.pending_local.is_none());
+    }
+
+    fn wav_source() -> MediaSource {
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&36u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&[0u8; 16]);
+        MediaStream::from_bytes(wav.into(), "audio/wav", "wav").into()
+    }
+
+    fn playing_state() -> State {
+        let mut s = State::default();
+        s.queue.set_tracks(vec![
+            Track::new("A", "B", "abc-123_AAA"),
+            Track::new("C", "D", "def-456_BBB"),
+        ]);
+        s.title = "Lama".into();
+        s.detail = "Artis Lama".into();
+        s.player = Some(Player::audio(wav_source()));
+        let generation = s.playback.begin_load();
+        assert!(s.playback.loaded(generation, Some(Duration::from_secs(60))));
+        assert!(s.playback.note_playing(generation));
+        s
+    }
+
+    #[test]
+    fn local_ok_replaces_old_player_and_commits() {
+        let mut s = playing_state();
+        s.pending_local = Some("lagu.wav".into());
+        loading_completed(&mut s, Ok(wav_source()));
+        assert!(s.queue.is_empty());
+        assert_eq!(s.title, "lagu.wav");
+        assert_eq!(s.detail, "File lokal");
+        assert!(s.player.is_some());
+        assert_eq!(s.playback.state(), PlaybackState::Playing { generation: 2 });
+        assert!(s.pending_local.is_none());
+    }
+
+    #[test]
+    fn local_err_keeps_old_player_toggleable() {
+        let mut s = playing_state();
+        s.pending_local = Some("lagu.wav".into());
+        loading_completed(&mut s, Err("Batas berkas impor 64 MB."));
+        assert_eq!(s.queue.len(), 2);
+        assert_eq!(s.queue.current_index(), Some(0));
+        assert_eq!(s.title, "Lama");
+        assert_eq!(s.detail, "Batas berkas impor 64 MB.");
+        assert!(s.player.is_some());
+        assert_eq!(s.playback.state(), PlaybackState::Playing { generation: 1 });
+        assert!(s.pending_local.is_none());
+        s.toggle_playback();
+        assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 1 });
     }
 
     #[test]

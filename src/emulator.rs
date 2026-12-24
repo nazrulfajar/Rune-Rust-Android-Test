@@ -9,11 +9,13 @@ use voidwave_core::job::worker;
 
 pub(super) fn init() -> State {
     let file = FileHandle::from_bytes("probe.wav", include_bytes!("../target/probe.wav").to_vec());
-    State {
+    let mut state = State {
         title: "Playback test".into(),
-        loading: Some(worker(move || local(file))),
         ..State::default()
-    }
+    };
+    state.playback.begin_load();
+    state.loading = Some(worker(move || local(file)));
+    state
 }
 
 pub(super) fn observe(player: &Player) {
