@@ -547,6 +547,7 @@ mod tests {
         for key in ["explore", "mood-grid", "mood-0"] {
             let point = rt.find(key).unwrap_or_else(|| panic!("missing {key}"));
             let (x, y) = point;
+            eprintln!("DIAG {key} centre at {point:?}");
             assert!(
                 (0. ..1100.).contains(&x) && (0. ..760.).contains(&y),
                 "{key} centre at {point:?} outside 1100x760 window"
@@ -564,6 +565,7 @@ mod tests {
             .find("mood-3")
             .unwrap_or_else(|| panic!("missing mood-3 at 1200x800"));
         let (x, y) = point;
+        eprintln!("DIAG mood-3 centre at {point:?}");
         assert!(
             (0. ..1200.).contains(&x) && (0. ..800.).contains(&y),
             "mood-3 centre at {point:?} outside 1200x800 window"
