@@ -381,10 +381,10 @@ mod tests {
         ));
         let mut rt = app((320., 740.), state);
         rt.frame(0.);
-        // Di bawah 360 mini hanya menampilkan toggle (player::mini).
+        // Eksperimen E8: player base menampilkan prev/next di 320.
         assert!(rt.find("toggle").is_some(), "missing toggle at 320");
-        assert!(rt.find("prev").is_none(), "prev should be absent at 320");
-        assert!(rt.find("next").is_none(), "next should be absent at 320");
+        assert!(rt.find("prev").is_some(), "prev should be present at 320");
+        assert!(rt.find("next").is_some(), "next should be present at 320");
     }
 
     #[test]
