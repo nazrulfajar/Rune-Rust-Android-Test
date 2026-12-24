@@ -43,7 +43,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             .grow(1.)
             .shrink()
             .min_h(0.)
-            .child(nav::topbar(s, &theme, layout))
+            .child(nav::topbar(s, &theme, layout, width))
             .child(content);
         match layout {
             Layout::Mobile => col()
@@ -52,7 +52,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .min_h(0.)
                 .child(main)
                 .child(player::mini(s, &theme, width))
-                .child(nav::tabbar(s, &theme)),
+                .child(nav::tabbar(s, &theme, width)),
             Layout::Medium => {
                 let mut stage = row()
                     .w_full()
@@ -198,7 +198,10 @@ mod tests {
 
     #[test]
     fn back_returns_to_the_previous_route() {
-        let mut rt = app((360., 740.), State::default());
+        // Cari mobile tidak punya back (frame 1260, nav::topbar); back
+        // top bar diuji dari Cari desktop, kontraknya sama: kembali ke
+        // rute sebelumnya.
+        let mut rt = app((1200., 800.), State::default());
         rt.frame(0.);
         click(&mut rt, "nav-search");
         click(&mut rt, "top-back");
@@ -351,7 +354,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn mini_controls_fit_at_320() {
+    fn mini_controls_at_320_toggle_only() {
         let mut wav = Vec::new();
         wav.extend_from_slice(b"RIFF");
         wav.extend_from_slice(&36u32.to_le_bytes());
@@ -378,9 +381,10 @@ mod tests {
         ));
         let mut rt = app((320., 740.), state);
         rt.frame(0.);
-        for key in ["prev", "toggle", "next"] {
-            assert!(rt.find(key).is_some(), "missing {key} at 320");
-        }
+        // Di bawah 360 mini hanya menampilkan toggle (player::mini).
+        assert!(rt.find("toggle").is_some(), "missing toggle at 320");
+        assert!(rt.find("prev").is_none(), "prev should be absent at 320");
+        assert!(rt.find("next").is_none(), "next should be absent at 320");
     }
 
     #[test]
@@ -424,5 +428,115 @@ mod tests {
         }
         assert!(rt.find("prev").is_none());
         assert!(rt.find("next").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn mini_single_track_at_460_toggle_only() {
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&36u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&[0u8; 16]);
+        let mut state = with_track();
+        state.player = Some(crate::windows::Player::audio(
+            rune::MediaStream::from_bytes(wav.into(), "audio/wav", "wav").into(),
+        ));
+        let mut rt = app((460., 740.), state);
+        rt.frame(0.);
+        // Antrean satu lagu: prev/next disembunyikan karena queue tak
+        // punya previous/next, walau lebar 460 mengizinkan keduanya.
+        assert!(rt.find("toggle").is_some(), "missing toggle at 460");
+        assert!(rt.find("prev").is_none(), "prev present for single track");
+        assert!(rt.find("next").is_none(), "next present for single track");
+    }
+
+    #[test]
+    fn failed_search_shows_retry() {
+        let state = State {
+            route: Route::Search,
+            query: TextEdit::new("senja"),
+            message: "Pencarian gagal. Periksa koneksi lalu coba lagi.".into(),
+            ..State::default()
+        };
+        let mut rt = app((360., 740.), state);
+        rt.frame(0.);
+        assert!(rt.find("search-retry").is_some());
+    }
+
+    #[test]
+    fn empty_search_shows_empty_state_without_retry() {
+        let state = State {
+            route: Route::Search,
+            results: vec![],
+            message: "0 lagu dari YouTube Music".into(),
+            ..State::default()
+        };
+        let mut rt = app((360., 740.), state);
+        rt.frame(0.);
+        assert!(rt.find("search-empty").is_some());
+        assert!(rt.find("search-retry").is_none());
+    }
+
+    #[test]
+    fn recovery_actions_at_320_and_1200() {
+        // Susunan seperti denied_song di state.rs: antrean dua lagu,
+        // judul terisi, detail galat login, player kosong (recovery).
+        for size in [(320., 740.), (1200., 800.)] {
+            let mut state = State::default();
+            state.title = "A".into();
+            state.queue.set_tracks(vec![
+                Track::new("A", "B", "abc-123_AAA"),
+                Track::new("C", "D", "def-456_BBB"),
+            ]);
+            state.detail = "YouTube meminta login. Lanjutkan di YouTube Music.".into();
+            let mut rt = app(size, state);
+            rt.frame(0.);
+            for key in ["official", "skip", "retry"] {
+                assert!(rt.find(key).is_some(), "missing {key} at {size:?}");
+            }
+            assert!(rt.state.player.is_none());
+            assert_eq!(rt.state.queue.current_index(), Some(0));
+        }
+    }
+
+    #[test]
+    fn long_title_search_row_renders_at_320() {
+        let state = State {
+            route: Route::Search,
+            results: vec![Track::new(
+                "Judul lagu yang sangat panjang ".repeat(8),
+                "Artis",
+                "abc-123_AAA",
+            )],
+            ..State::default()
+        };
+        let mut rt = app((320., 740.), state);
+        rt.frame(0.);
+        assert!(rt.find("track-0").is_some());
+    }
+
+    #[test]
+    fn long_title_home_queue_renders_at_320() {
+        let mut state = State::default();
+        state.queue.set_tracks(vec![Track::new(
+            "Judul lagu yang sangat panjang ".repeat(8),
+            "Artis",
+            "abc-123_AAA",
+        )]);
+        let mut rt = app((320., 740.), state);
+        rt.frame(0.);
+        // queue_tile tidak punya key; header antrean membuktikan seksi
+        // antrean Beranda ter-render. Overflow teks tidak diasertakan.
+        assert!(rt.find("home-queue").is_some());
     }
 }
