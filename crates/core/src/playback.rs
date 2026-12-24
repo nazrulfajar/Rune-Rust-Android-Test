@@ -254,7 +254,7 @@ impl Playback {
             return None;
         }
         let duration = self.duration?;
-        self.seek_to(duration * fraction.clamp(0.0, 1.0))
+        self.seek_to(duration * f64::from(fraction.clamp(0.0, 1.0)))
     }
 
     /// Mencatat backend mulai memutar lagu dengan generation yang sama.
