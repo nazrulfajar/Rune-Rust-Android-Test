@@ -458,7 +458,7 @@ fn mood_row(
         .label(name)
         .on_press(move |s: &mut State| s.start_mood(query));
     if show_icon {
-        bar = bar.child(glyph_icon(mood_glyph(name), t));
+        bar = bar.child(row_icon(name, t));
     }
     bar.child(
         text(name)
@@ -510,9 +510,7 @@ fn mood_card(
         .focusable(true)
         .label(name)
         .on_press(move |s: &mut State| s.start_mood(query));
-    if !wide_card {
-        card = card.child(glyph_icon(mood_glyph(name), t));
-    }
+    let _ = wide_card;
     card.child(
         text(name)
             .font(theme::emphasis())
