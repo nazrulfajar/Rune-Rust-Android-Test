@@ -44,11 +44,13 @@ Windows menjalankan pengujian Rust; Android memeriksa tanda tangan APK; macOS me
 ## Struktur
 
 - `src/lib.rs`: composition root - deklarasi modul, `start()`, dan `android_main!`.
-- `src/state.rs`: state aplikasi, transisi pencarian dan pemutaran, serta polling.
+- `src/state.rs`: state aplikasi, transisi pencarian dan pemutaran lewat domain `Playback`, serta polling.
 - `src/ui/`: shell Rune (`mod.rs`), token tema, navigasi, layar, dan permukaan pemutar.
 - `crates/core/src/queue.rs`: model antrean murni (urutan, posisi aktif, batas 500).
 - `crates/core/src/job.rs`: pekerjaan latar (channel, worker, pengambilan hasil).
+- `crates/core/src/playback.rs`: domain putar murni (status enum, generation, seek, gerbang riwayat).
 - `crates/sources/src/lib.rs`: pencarian, pemilihan stream, serta pembacaan data audio per blok 256 KiB.
 - `src/windows.rs`: backend audio Rodio untuk Windows.
+- `src/emulator.rs`: pengamat probe WAV untuk smoke test emulator Android di CI.
 - `src/main.rs`: titik masuk desktop dan iOS. Android memakai `rune::android_main!` dan `AndroidManifest.xml`.
 - `.github/workflows/native.yml`: build, verifikasi, dan publikasi. Jika memperbarui Rune, samakan revisi pada `Cargo.toml` dan checkout host native di workflow, kemudian perbarui `Cargo.lock`.
