@@ -22,12 +22,13 @@ impl Layout {
         self == Self::Mobile
     }
 
-    /// Lebar shell navigasi yang mengapit konten.
+    /// Lebar total shell navigasi termasuk divider 1px (badan 71/247).
+    /// Dipakai pengurangan lebar konten, jadi sama dengan badan + divider.
     pub(crate) fn nav_width(self) -> f32 {
         match self {
             Self::Mobile => 0.,
-            Self::Medium => 73.,
-            Self::Wide => 249.,
+            Self::Medium => 72.,
+            Self::Wide => 248.,
         }
     }
 }

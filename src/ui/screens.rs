@@ -102,7 +102,7 @@ fn cover(seed: &str, t: &Theme) -> El {
         .child(beat(seed, 4, t))
 }
 
-/// Slot ikon 20 unit di awal baris Suasana Daftar dan Tujuan Pustaka.
+/// Slot ikon 20 unit di awal baris Antrean sesi Pustaka.
 /// Vektor ikon per baris belum tersedia sebagai aset; motif gelombang
 /// menandai posisinya agar teks sejajar seperti pada komponen.
 fn row_icon(seed: &str, t: &Theme) -> El {
@@ -111,6 +111,45 @@ fn row_icon(seed: &str, t: &Theme) -> El {
         .fill(t.control)
         .center()
         .child(beat(seed, 3, t))
+}
+
+/// Glyph teks interim per suasana; ikon vektor sejati belum tersedia.
+/// Senja U+2600 (matahari), Fokus U+25CE (pusat sasaran), Jazz U+263E
+/// (bulan), Indie U+266A (not balok) — simbol teks umum, bukan emoji.
+fn mood_glyph(name: &str) -> &'static str {
+    match name {
+        "Senja akustik" => "☀",
+        "Fokus" => "◎",
+        "Jazz malam" => "☾",
+        _ => "♪",
+    }
+}
+
+/// Glyph utama selebar 24 unit tanpa latar chip, warna primary.
+fn glyph_icon(glyph: &'static str, t: &Theme) -> El {
+    el().w(24.)
+        .center()
+        .child(text(glyph).font(theme::track()).color(t.primary))
+}
+
+/// Gelombang suasana: loop 15 batang yang sama dengan controls::wave,
+/// tetapi warna per batang berbeda per suasana — Senja coral pada batang
+/// indeks 5, Indie lokal krem (ink) pada batang 3..=13, lainnya primary.
+/// Parameter bool controls::wave tidak dapat mewakili pola ini.
+fn mood_wave(name: &str, t: &Theme) -> El {
+    let mut bars = row().items_center().gap(3.);
+    for i in 0..15 {
+        let h = 6. + ((i * 7 + name.len() * 3) % 5) as f32 * 4.;
+        let color = if name == "Senja akustik" && i == 5 {
+            t.coral
+        } else if name == "Indie lokal" && (3..=13).contains(&i) {
+            t.ink
+        } else {
+            t.primary
+        };
+        bars = bars.child(el().size(3., h).radius(2.).fill(color));
+    }
+    bars
 }
 
 /// Membuka antrean; di ponsel antrean tampil di layar pemutar.
@@ -151,14 +190,15 @@ pub(crate) fn home(s: &State, t: &Theme, layout: Layout, width: f32) -> El {
     ))
 }
 
-/// Ukuran sampul antrean per frame: 208 Desktop, 182 Medium/460, 166 Mobile.
+/// Ukuran sampul antrean per frame: 208 Desktop, 182 pada Medium dan pada
+/// lebar konten mobile >= 360, 166 di bawahnya.
 fn queue_cover(layout: Layout, width: f32) -> f32 {
     match layout {
         Layout::Wide => 208.,
         Layout::Medium => 182.,
         Layout::Mobile => {
-            if width >= 440. {
-                181.
+            if width >= 360. {
+                182.
             } else {
                 166.
             }
@@ -201,6 +241,8 @@ fn queue_section(s: &State, t: &Theme, layout: Layout, width: f32) -> El {
                     // Komponen Buka antrean (1200): teks "Lihat semua" sorotan.
                     row()
                         .key("home-queue")
+                        .h(48.)
+                        .min_w(48.)
                         .px(8.)
                         .items_center()
                         .gap(4.)
@@ -319,17 +361,23 @@ fn explore_section(t: &Theme, layout: Layout, width: f32, top_gap: f32) -> El {
                 .font(theme::body())
                 .color(t.muted),
         );
-    let header = if layout == Layout::Wide {
-        // Arus suara (1202) mengisi sisi kanan atas blok Ambiente pada Desktop.
-        let flow_width = ((width - pad * 2.) * 0.38).clamp(160., 579.);
+    let header = if layout.is_mobile() {
+        titles.w_full()
+    } else {
+        // Arus suara (1202) mengisi sisi kanan atas blok Ambiente pada
+        // Desktop dan Medium; clamp Medium lebih kecil daripada Desktop.
+        let (min_flow, max_flow) = if layout == Layout::Wide {
+            (160., 579.)
+        } else {
+            (140., 320.)
+        };
+        let flow_width = ((width - pad * 2.) * 0.38).clamp(min_flow, max_flow);
         row()
             .w_full()
             .items_center()
             .gap(24.)
             .child(titles.grow(1.).shrink())
             .child(sound_flow("arus", flow_width, t))
-    } else {
-        titles.w_full()
     };
     let moods = if layout.is_mobile() {
         mood_list(t, width)
@@ -338,6 +386,7 @@ fn explore_section(t: &Theme, layout: Layout, width: f32, top_gap: f32) -> El {
     };
     let available = (width - pad * 2.).max(120.);
     col()
+        .key("explore")
         .w_full()
         .px(pad)
         .pt(top_gap + spacing)
@@ -353,13 +402,14 @@ fn explore_section(t: &Theme, layout: Layout, width: f32, top_gap: f32) -> El {
         .child(moods)
 }
 
-/// Arus suara (1202) sebagai deretan batang beramplop mengikuti motif
-/// gelombang Voidwave; jalur arus vektornya belum tersedia sebagai aset.
+/// Arus suara (1202) sebagai deretan batang beramplop sinus mengikuti motif
+/// gelombang Voidwave; jalur arus vektornya belum tersedia sebagai aset
+/// (interim). Tinggi batang 32 +/- 24 mengikuti kurva sine yang sama.
 fn sound_flow(seed: &str, width: f32, t: &Theme) -> El {
     let bars = ((width / 6.).floor() as usize).clamp(24, 96);
     let mut strip = row().items_center().gap(3.);
     for i in 0..bars {
-        let h = 8. + ((i * 37 + seed.len() * 11) % 9) as f32 * 6.;
+        let h = 32. + 24. * (i as f32 * 0.45 + seed.len() as f32 * 0.1).sin();
         strip = strip.child(el().w(3.).h(h).radius(1.).fill(t.primary));
     }
     strip
@@ -368,6 +418,8 @@ fn sound_flow(seed: &str, width: f32, t: &Theme) -> El {
 /// Pilihan suasana sebagai daftar bertumpuk (1210) pada ponsel.
 fn mood_list(t: &Theme, width: f32) -> El {
     // Tinggi baris Daftar: 52 pada 320, 55 pada 412, 60 pada 460.
+    // Pada <= 340 tanpa ikon sama sekali (frame 1260) dan garis mulai
+    // dari tepi teks baris; di atasnya glyph primary tanpa chip (1210).
     let height = if width >= 440. {
         60.
     } else if width <= 340. {
@@ -375,18 +427,28 @@ fn mood_list(t: &Theme, width: f32) -> El {
     } else {
         55.
     };
+    let show_icon = width > 340.;
+    let inset = if show_icon { 54. } else { 18. };
     let mut group = col().w_full().radius(12.).fill(t.group);
     for (index, (name, query)) in MOODS.iter().enumerate() {
         if index > 0 {
-            group = group.child(divider(54., t));
+            group = group.child(divider(inset, t));
         }
-        group = group.child(mood_row(name, query, height, t));
+        group = group.child(mood_row(index, name, query, height, show_icon, t));
     }
     group
 }
 
-fn mood_row(name: &'static str, query: &'static str, height: f32, t: &Theme) -> El {
-    row()
+fn mood_row(
+    index: usize,
+    name: &'static str,
+    query: &'static str,
+    height: f32,
+    show_icon: bool,
+    t: &Theme,
+) -> El {
+    let mut bar = row()
+        .key(format!("mood-{index}"))
         .w_full()
         .h(height)
         .px(18.)
@@ -394,26 +456,29 @@ fn mood_row(name: &'static str, query: &'static str, height: f32, t: &Theme) -> 
         .gap(16.)
         .focusable(true)
         .label(name)
-        .on_press(move |s: &mut State| s.start_mood(query))
-        .child(row_icon(name, t))
-        .child(
-            text(name)
-                .font(theme::emphasis())
-                .color(t.ink)
-                .grow(1.)
-                .truncate(),
-        )
-        .child(wave(name, name == "Senja akustik", t))
-        .child(text("\u{203a}").font(theme::track()).color(t.ash))
+        .on_press(move |s: &mut State| s.start_mood(query));
+    if show_icon {
+        bar = bar.child(glyph_icon(mood_glyph(name), t));
+    }
+    bar.child(
+        text(name)
+            .font(theme::emphasis())
+            .color(t.ink)
+            .grow(1.)
+            .truncate(),
+    )
+    .child(mood_wave(name, t))
+    .child(text("\u{203a}").font(theme::track()).color(t.ash))
 }
 
 fn mood_grid(width: f32, layout: Layout, t: &Theme) -> El {
     let per_row = mood_columns(width - padding(layout) * 2.);
-    let mut grid = col().w_full().gap(8.);
-    for chunk in MOODS.chunks(per_row) {
+    let mut grid = col().key("mood-grid").w_full().gap(8.);
+    for (chunk_index, chunk) in MOODS.chunks(per_row).enumerate() {
         let mut line = row().w_full().gap(8.);
-        for (name, query) in chunk {
-            line = line.child(mood_card(name, query, t));
+        for (offset, (name, query)) in chunk.iter().enumerate() {
+            let index = chunk_index * per_row + offset;
+            line = line.child(mood_card(index, name, query, per_row, t));
         }
         for _ in chunk.len()..per_row {
             line = line.child(el().grow(1.));
@@ -423,11 +488,20 @@ fn mood_grid(width: f32, layout: Layout, t: &Theme) -> El {
     grid
 }
 
-/// Kartu Suasana Desktop (1203): 88 unit, nama di kiri, gelombang, lalu penanda buka.
-fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
-    row()
+/// Kartu Suasana Desktop (1203): per_row 4 setinggi 88 tanpa ikon;
+/// per_row <= 2 setinggi 70 dengan glyph suasana primary di kiri tanpa chip.
+fn mood_card(
+    index: usize,
+    name: &'static str,
+    query: &'static str,
+    per_row: usize,
+    t: &Theme,
+) -> El {
+    let wide_card = per_row >= 4;
+    let mut card = row()
+        .key(format!("mood-{index}"))
         .grow(1.)
-        .h(88.)
+        .h(if wide_card { 88. } else { 70. })
         .px(18.)
         .items_center()
         .gap(12.)
@@ -435,16 +509,19 @@ fn mood_card(name: &'static str, query: &'static str, t: &Theme) -> El {
         .fill(t.group)
         .focusable(true)
         .label(name)
-        .on_press(move |s: &mut State| s.start_mood(query))
-        .child(
-            text(name)
-                .font(theme::emphasis())
-                .color(t.ink)
-                .grow(1.)
-                .truncate(),
-        )
-        .child(wave(name, name == "Senja akustik", t))
-        .child(text("\u{203a}").font(theme::track()).color(t.ash))
+        .on_press(move |s: &mut State| s.start_mood(query));
+    if !wide_card {
+        card = card.child(glyph_icon(mood_glyph(name), t));
+    }
+    card.child(
+        text(name)
+            .font(theme::emphasis())
+            .color(t.ink)
+            .grow(1.)
+            .truncate(),
+    )
+    .child(mood_wave(name, t))
+    .child(text("\u{203a}").font(theme::track()).color(t.ash))
 }
 
 /// Kartu suasana per baris dari lebar konten yang tersedia.
@@ -464,7 +541,7 @@ pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
     // Bidang pencarian hanya di layar ini pada Mobile; pada >=600 sudah
     // ada di top bar shell.
     if layout.is_mobile() {
-        outer = outer.child(search_bar(s, t));
+        outer = outer.child(search_bar(s, t, 72.));
     }
     let mut list = col()
         .w_full()
@@ -551,7 +628,8 @@ fn results_list(s: &State, t: &Theme, layout: Layout) -> El {
             match &s.player {
                 Some(p) if p.is_playing() => ("Diputar", true, false),
                 Some(_) => ("Dijeda", false, true),
-                None => ("Aktif", false, false),
+                // Tanpa player tidak ada status lagu; hanya Diputar/Dijeda.
+                None => ("", false, false),
             }
         } else {
             ("", false, false)
@@ -561,9 +639,10 @@ fn results_list(s: &State, t: &Theme, layout: Layout) -> El {
     list
 }
 
-/// Baris lagu hasil pencarian (1213): nomor, sampul 48, judul/artis bertumpuk,
-/// dan penanda status lagu aktif di sisi kanan. Durasi pada komponen tidak
-/// dirender karena Track tidak membawa durasi.
+/// Baris lagu hasil pencarian (1213): nomor, sampul 48, dan penanda status
+/// lagu aktif di sisi kanan. Mobile: judul/artis bertumpuk. Non-mobile
+/// (frame 2216): judul fleksibel dan kolom artis tetap 200 unit di kanannya.
+/// Durasi pada komponen tidak dirender karena Track tidak membawa durasi.
 fn result_row(
     index: usize,
     track: &Track,
@@ -592,45 +671,62 @@ fn result_row(
     } else {
         el().hidden(true)
     };
+    let mut bar = row()
+        .key(format!("track-{index}"))
+        .w_full()
+        .h(height)
+        .items_center()
+        .gap(12.)
+        .focusable(true)
+        .label(format!("{} \u{00b7} {}", track.title, track.artist))
+        .on_press(move |s: &mut State| s.select_result(index))
+        .child(
+            text(format!("{:02}", index + 1))
+                .font(theme::caption())
+                .color(if active { t.primary } else { t.ash })
+                .w(24.),
+        )
+        .child(cover(&track.title, t));
+    if layout.is_mobile() {
+        bar = bar.child(
+            col()
+                .grow(1.)
+                .shrink()
+                .gap(2.)
+                .child(
+                    text(track.title.clone())
+                        .truncate()
+                        .font(theme::emphasis())
+                        .color(if active { t.primary } else { t.ink }),
+                )
+                .child(
+                    text(track.artist.clone())
+                        .truncate()
+                        .font(theme::label())
+                        .color(t.muted),
+                ),
+        );
+    } else {
+        bar = bar
+            .child(
+                col().grow(1.).shrink().child(
+                    text(track.title.clone())
+                        .truncate()
+                        .font(theme::emphasis())
+                        .color(if active { t.primary } else { t.ink }),
+                ),
+            )
+            .child(
+                text(track.artist.clone())
+                    .w(200.)
+                    .truncate()
+                    .font(theme::label())
+                    .color(t.muted),
+            );
+    }
     col()
         .w_full()
-        .child(
-            row()
-                .key(format!("track-{index}"))
-                .w_full()
-                .h(height)
-                .items_center()
-                .gap(12.)
-                .focusable(true)
-                .label(format!("{} \u{00b7} {}", track.title, track.artist))
-                .on_press(move |s: &mut State| s.select_result(index))
-                .child(
-                    text(format!("{:02}", index + 1))
-                        .font(theme::caption())
-                        .color(if active { t.primary } else { t.ash })
-                        .w(24.),
-                )
-                .child(cover(&track.title, t))
-                .child(
-                    col()
-                        .grow(1.)
-                        .shrink()
-                        .gap(2.)
-                        .child(
-                            text(track.title.clone())
-                                .truncate()
-                                .font(theme::emphasis())
-                                .color(if active { t.primary } else { t.ink }),
-                        )
-                        .child(
-                            text(track.artist.clone())
-                                .truncate()
-                                .font(theme::label())
-                                .color(t.muted),
-                        ),
-                )
-                .child(trailing),
-        )
+        .child(bar.child(trailing))
         .child(divider(96., t))
 }
 
@@ -643,23 +739,28 @@ fn is_validation(message: &str) -> bool {
 }
 
 /// Keadaan kosong atau gagal (frame 1290 dan 1284). State belum punya penanda
-/// galat terpisah; pesan hasil dari poll ("N lagu dari YouTube Music")
-/// membedakan hasil kosong yang selesai dari kegagalan pencarian.
+/// galat terpisah; satu-satunya pemeriksaan pesan yang dipakai adalah format
+/// hasil selesai dari poll yang persis "0 lagu dari YouTube Music" untuk
+/// hasil kosong. Validasi didahulukan agar pesannya tidak masuk cabang
+/// kosong; cabang ini hanya tercapai saat tidak sedang mencari/memuat,
+/// karena search() menangani ketiga keadaan itu lebih dulu.
 fn no_results(s: &State, t: &Theme) -> El {
-    let finished = s.message.ends_with("lagu dari YouTube Music");
-    let (title, hint, retry) = if finished {
+    let empty_finished = s.results.is_empty() && s.message == "0 lagu dari YouTube Music";
+    let (title, hint, retry, empty) = if is_validation(&s.message) {
+        ("Pencarian gagal", s.message.clone(), false, false)
+    } else if empty_finished {
         (
-            "Lagu tidak ditemukan",
-            "Periksa ejaan atau coba nama artis.".to_owned(),
+            "Tidak ada hasil",
+            "Periksa ejaan atau coba kata kunci lain.".to_owned(),
             false,
+            true,
         )
-    } else if is_validation(&s.message) {
-        ("Pencarian gagal", s.message.clone(), false)
     } else {
         (
             "Pencarian gagal",
             "Periksa koneksi internet, lalu coba lagi.".to_owned(),
             !s.query.text.trim().is_empty(),
+            false,
         )
     };
     let mut block = col()
@@ -674,6 +775,10 @@ fn no_results(s: &State, t: &Theme) -> El {
                 .live_region(LiveRegion::Polite)
                 .w_full(),
         );
+    if empty {
+        // Kunci wadah keadaan kosong (frame 1290) untuk tes layar.
+        block = block.key("search-empty");
+    }
     if retry {
         block = block.child(
             pill("Coba lagi", false, t)
@@ -687,35 +792,52 @@ fn no_results(s: &State, t: &Theme) -> El {
 pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
     // Tujuan Pustaka (5400): 72 unit pada Mobile, 64 unit pada Desktop.
     let height = if layout.is_mobile() { 72. } else { 64. };
+    // Ikon awal Lagu di Perangkat memakai motif chip row_icon yang sama
+    // dengan Antrean sesi (digambar persegi, terbukti tampil); tidak ada
+    // glyph folder astral/emoji yang bergantung pada fallback font.
     page(layout)
         .child(
-            col()
-                .w_full()
-                .max_w(522.)
-                .radius(12.)
-                .fill(t.group)
-                .child(
-                    library_row("Lagu di Perangkat", "MP3, M4A, WAV", height, "file", t)
-                        .on_press(pick),
+            col().w_full().max_w(522.).radius(12.).fill(t.group).child(
+                library_row(
+                    "Lagu di Perangkat",
+                    "MP3, M4A, WAV",
+                    height,
+                    "file",
+                    row_icon("Lagu di Perangkat", t),
+                    t,
                 )
-                .child(divider(54., t))
-                .child(
-                    library_row(
-                        "Antrean sesi",
-                        &format!("{} lagu", s.queue.len()),
-                        height,
-                        "open-queue",
-                        t,
-                    )
-                    .on_press(move |s: &mut State| open_queue(s, layout)),
-                ),
+                .on_press(pick),
+            ),
+        )
+        // Antrean sesi di luar grup Koleksi (frame 5412: grup hanya berisi
+        // tujuan pustaka); wadahnya sendiri agar tetap dapat dibuka.
+        .child(
+            col().w_full().max_w(522.).radius(12.).fill(t.group).child(
+                library_row(
+                    "Antrean sesi",
+                    &format!("{} lagu", s.queue.len()),
+                    height,
+                    "open-queue",
+                    row_icon("Antrean sesi", t),
+                    t,
+                )
+                .on_press(move |s: &mut State| open_queue(s, layout)),
+            ),
         )
         .child(section_header("SESI INI", t))
         .child(session_track(s, t))
 }
 
-/// Baris tujuan Pustaka: seluruh baris membuka tujuannya.
-fn library_row(title: &'static str, detail: &str, height: f32, key: &'static str, t: &Theme) -> El {
+/// Baris tujuan Pustaka: seluruh baris membuka tujuannya. Ikon awal
+/// diberikan pemanggil (glyph tanpa chip, atau slot motif row_icon).
+fn library_row(
+    title: &'static str,
+    detail: &str,
+    height: f32,
+    key: &'static str,
+    icon: El,
+    t: &Theme,
+) -> El {
     row()
         .key(key)
         .w_full()
@@ -725,7 +847,7 @@ fn library_row(title: &'static str, detail: &str, height: f32, key: &'static str
         .gap(16.)
         .focusable(true)
         .label(format!("{title} \u{00b7} {detail}"))
-        .child(row_icon(title, t))
+        .child(icon)
         .child(
             text(title)
                 .font(theme::emphasis())
@@ -783,7 +905,7 @@ fn session_track(s: &State, t: &Theme) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::mood_columns;
+    use super::{Layout, mood_columns, mood_glyph, queue_cover};
 
     #[test]
     fn mood_columns_follow_available_width() {
@@ -792,5 +914,21 @@ mod tests {
         assert_eq!(mood_columns(647.), 2);
         assert_eq!(mood_columns(875.), 2);
         assert_eq!(mood_columns(1180.), 4);
+    }
+
+    #[test]
+    fn queue_cover_thresholds() {
+        assert_eq!(queue_cover(Layout::Wide, 320.), 208.);
+        assert_eq!(queue_cover(Layout::Medium, 600.), 182.);
+        assert_eq!(queue_cover(Layout::Mobile, 359.), 166.);
+        assert_eq!(queue_cover(Layout::Mobile, 360.), 182.);
+    }
+
+    #[test]
+    fn mood_glyphs_are_text_symbols() {
+        assert_eq!(mood_glyph("Senja akustik"), "\u{2600}");
+        assert_eq!(mood_glyph("Fokus"), "\u{25ce}");
+        assert_eq!(mood_glyph("Jazz malam"), "\u{263e}");
+        assert_eq!(mood_glyph("Indie lokal"), "\u{266a}");
     }
 }
