@@ -545,6 +545,7 @@ mod tests {
         let mut rt = app((1100., 760.), State::default());
         rt.frame(0.);
         for key in ["explore", "mood-grid", "mood-0"] {
+            panic!("DIAG {key}={:?}", rt.find(key));
             let point = rt.find(key).unwrap_or_else(|| panic!("missing {key}"));
             let (x, y) = point;
             eprintln!("DIAG {key} centre at {point:?}");
