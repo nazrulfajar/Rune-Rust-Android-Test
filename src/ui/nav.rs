@@ -108,9 +108,11 @@ fn song_status(s: &State, t: &Theme) -> Option<El> {
     if let Some(p) = &s.player {
         if p.is_playing() {
             Some(
-                row().items_center().gap(8.).child(meter(true, t)).child(
-                    text("Diputar").font(theme::label()).color(t.highlight),
-                ),
+                row()
+                    .items_center()
+                    .gap(8.)
+                    .child(meter(true, t))
+                    .child(text("Diputar").font(theme::label()).color(t.highlight)),
             )
         } else {
             // Dijeda: dua batang vertikal 4 × 14 krem, bukan meter gepeng.
@@ -119,9 +121,11 @@ fn song_status(s: &State, t: &Theme) -> Option<El> {
                 .child(el().size(4., 14.).radius(1.).fill(t.ink))
                 .child(el().size(4., 14.).radius(1.).fill(t.ink));
             Some(
-                row().items_center().gap(8.).child(pause).child(
-                    text("Dijeda").font(theme::label()).color(t.ink),
-                ),
+                row()
+                    .items_center()
+                    .gap(8.)
+                    .child(pause)
+                    .child(text("Dijeda").font(theme::label()).color(t.ink)),
             )
         }
     } else if s.loading.is_some() {
@@ -248,13 +252,9 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
                 .gap(3.)
                 .child(mark(t))
                 .child(el().h(32.))
+                .child(rail_item(Route::Home, "Beranda", s.route == Route::Home, t).key("nav-home"))
                 .child(
-                    rail_item(Route::Home, "Beranda", s.route == Route::Home, t)
-                        .key("nav-home"),
-                )
-                .child(
-                    rail_item(Route::Search, "Cari", s.route == Route::Search, t)
-                        .key("nav-search"),
+                    rail_item(Route::Search, "Cari", s.route == Route::Search, t).key("nav-search"),
                 )
                 .child(
                     rail_item(Route::Library, "Pustaka", s.route == Route::Library, t)

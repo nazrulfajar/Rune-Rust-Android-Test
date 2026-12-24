@@ -90,19 +90,14 @@ pub(crate) fn search_bar(s: &State, t: &Theme, pill_width: f32) -> El {
                 .on_press(|s: &mut State| s.query = TextEdit::new("")),
         );
     }
-    row()
-        .w_full()
-        .gap(8.)
-        .items_center()
-        .child(field)
-        .child(
-            pill_fixed("Cari", true, t, pill_width)
-                .key("search")
-                .on_press(|s: &mut State| {
-                    s.go(Route::Search);
-                    s.search();
-                }),
-        )
+    row().w_full().gap(8.).items_center().child(field).child(
+        pill_fixed("Cari", true, t, pill_width)
+            .key("search")
+            .on_press(|s: &mut State| {
+                s.go(Route::Search);
+                s.search();
+            }),
+    )
 }
 
 /// Motif gelombang Voidwave: 15 batang 3 unit dengan sela 3 unit.
@@ -151,11 +146,7 @@ pub(crate) fn nav_item(route: Route, label: &'static str, active: bool, t: &Them
         .child(
             el().w(24.)
                 .center()
-                .child(
-                    text(nav_glyph(route))
-                        .font(theme::track())
-                        .color(t.primary),
-                ),
+                .child(text(nav_glyph(route)).font(theme::track()).color(t.primary)),
         )
         .child(
             text(label)
@@ -180,11 +171,7 @@ pub(crate) fn rail_item(route: Route, label: &'static str, active: bool, t: &The
         .size(48., 48.)
         .radius(13.)
         .center()
-        .child(
-            text(nav_glyph(route))
-                .font(theme::track())
-                .color(t.primary),
-        );
+        .child(text(nav_glyph(route)).font(theme::track()).color(t.primary));
     if active {
         icon = icon.fill(t.nav_active);
     }

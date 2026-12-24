@@ -71,11 +71,15 @@ fn identity(
                 .truncate(),
         )
         .child(
-            text(if source_suffix { detail_line(s) } else { info(s) })
-                .font(meta)
-                .color(detail_color(s, t))
-                .live_region(LiveRegion::Polite)
-                .truncate(),
+            text(if source_suffix {
+                detail_line(s)
+            } else {
+                info(s)
+            })
+            .font(meta)
+            .color(detail_color(s, t))
+            .live_region(LiveRegion::Polite)
+            .truncate(),
         )
 }
 
@@ -101,13 +105,11 @@ fn mobile_wash(surface: El, width: f32, t: &Theme) -> El {
         return surface;
     }
     let span = width.max(1.);
-    surface
-        .fill(t.canvas)
-        .radial_gradient(
-            [0.5, 0.],
-            [span * 0.9, span * 0.65],
-            [(0., t.primary.alpha(0.13)), (1., t.canvas.alpha(0.))],
-        )
+    surface.fill(t.canvas).radial_gradient(
+        [0.5, 0.],
+        [span * 0.9, span * 0.65],
+        [(0., t.primary.alpha(0.13)), (1., t.canvas.alpha(0.))],
+    )
 }
 
 /// Garis posisi tanpa interaksi; bilah geser hanya ada di layar penuh.
@@ -986,11 +988,7 @@ fn next_up(s: &State, t: &Theme) -> El {
                 .items_center()
                 .gap(8.)
                 .child(text("Berikutnya").font(theme::mood()).color(t.ink).grow(1.))
-                .child(
-                    text("\u{2303}")
-                        .font(theme::track())
-                        .color(t.ash),
-                ),
+                .child(text("\u{2303}").font(theme::track()).color(t.ash)),
         )
         .child(song_row(current + 1, track, 64., t))
 }

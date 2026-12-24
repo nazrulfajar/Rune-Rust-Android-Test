@@ -457,9 +457,15 @@ fn mood_row(
     if show_icon {
         bar = bar.child(glyph_icon(mood_glyph(name), t));
     }
-    bar.child(text(name).font(theme::emphasis()).color(t.ink).grow(1.).truncate())
-        .child(mood_wave(name, t))
-        .child(text("\u{203a}").font(theme::track()).color(t.ash))
+    bar.child(
+        text(name)
+            .font(theme::emphasis())
+            .color(t.ink)
+            .grow(1.)
+            .truncate(),
+    )
+    .child(mood_wave(name, t))
+    .child(text("\u{203a}").font(theme::track()).color(t.ash))
 }
 
 fn mood_grid(width: f32, layout: Layout, t: &Theme) -> El {
@@ -496,9 +502,15 @@ fn mood_card(name: &'static str, query: &'static str, per_row: usize, t: &Theme)
     if !wide_card {
         card = card.child(glyph_icon(mood_glyph(name), t));
     }
-    card.child(text(name).font(theme::emphasis()).color(t.ink).grow(1.).truncate())
-        .child(mood_wave(name, t))
-        .child(text("\u{203a}").font(theme::track()).color(t.ash))
+    card.child(
+        text(name)
+            .font(theme::emphasis())
+            .color(t.ink)
+            .grow(1.)
+            .truncate(),
+    )
+    .child(mood_wave(name, t))
+    .child(text("\u{203a}").font(theme::track()).color(t.ash))
 }
 
 /// Kartu suasana per baris dari lebar konten yang tersedia.
@@ -686,15 +698,12 @@ fn result_row(
     } else {
         bar = bar
             .child(
-                col()
-                    .grow(1.)
-                    .shrink()
-                    .child(
-                        text(track.title.clone())
-                            .truncate()
-                            .font(theme::emphasis())
-                            .color(if active { t.primary } else { t.ink }),
-                    ),
+                col().grow(1.).shrink().child(
+                    text(track.title.clone())
+                        .truncate()
+                        .font(theme::emphasis())
+                        .color(if active { t.primary } else { t.ink }),
+                ),
             )
             .child(
                 text(track.artist.clone())
@@ -777,42 +786,32 @@ pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
     // glyph folder astral/emoji yang bergantung pada fallback font.
     page(layout)
         .child(
-            col()
-                .w_full()
-                .max_w(522.)
-                .radius(12.)
-                .fill(t.group)
-                .child(
-                    library_row(
-                        "Lagu di Perangkat",
-                        "MP3, M4A, WAV",
-                        height,
-                        "file",
-                        row_icon("Lagu di Perangkat", t),
-                        t,
-                    )
-                    .on_press(pick),
-                ),
+            col().w_full().max_w(522.).radius(12.).fill(t.group).child(
+                library_row(
+                    "Lagu di Perangkat",
+                    "MP3, M4A, WAV",
+                    height,
+                    "file",
+                    row_icon("Lagu di Perangkat", t),
+                    t,
+                )
+                .on_press(pick),
+            ),
         )
         // Antrean sesi di luar grup Koleksi (frame 5412: grup hanya berisi
         // tujuan pustaka); wadahnya sendiri agar tetap dapat dibuka.
         .child(
-            col()
-                .w_full()
-                .max_w(522.)
-                .radius(12.)
-                .fill(t.group)
-                .child(
-                    library_row(
-                        "Antrean sesi",
-                        &format!("{} lagu", s.queue.len()),
-                        height,
-                        "open-queue",
-                        row_icon("Antrean sesi", t),
-                        t,
-                    )
-                    .on_press(move |s: &mut State| open_queue(s, layout)),
-                ),
+            col().w_full().max_w(522.).radius(12.).fill(t.group).child(
+                library_row(
+                    "Antrean sesi",
+                    &format!("{} lagu", s.queue.len()),
+                    height,
+                    "open-queue",
+                    row_icon("Antrean sesi", t),
+                    t,
+                )
+                .on_press(move |s: &mut State| open_queue(s, layout)),
+            ),
         )
         .child(section_header("SESI INI", t))
         .child(session_track(s, t))
