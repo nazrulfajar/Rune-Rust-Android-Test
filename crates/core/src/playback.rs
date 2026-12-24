@@ -62,12 +62,25 @@ impl PlaybackError {
 pub enum PlaybackState {
     #[default]
     Empty,
-    Loading { generation: u64 },
-    Ready { generation: u64 },
-    Playing { generation: u64 },
-    Paused { generation: u64 },
-    Ended { generation: u64 },
-    Failed { generation: u64, error: PlaybackError },
+    Loading {
+        generation: u64,
+    },
+    Ready {
+        generation: u64,
+    },
+    Playing {
+        generation: u64,
+    },
+    Paused {
+        generation: u64,
+    },
+    Ended {
+        generation: u64,
+    },
+    Failed {
+        generation: u64,
+        error: PlaybackError,
+    },
 }
 
 /// Perintah transport hasil `toggle`, untuk dijalankan pemanggil pada backend.
@@ -161,7 +174,10 @@ impl Playback {
 
     /// Menerapkan hasil pemuatan untuk generation yang sama dari `Loading`.
     pub fn loaded(&mut self, generation: u64, duration: Option<Duration>) -> bool {
-        let PlaybackState::Loading { generation: current } = self.state else {
+        let PlaybackState::Loading {
+            generation: current,
+        } = self.state
+        else {
             return false;
         };
         if current != generation {
@@ -179,9 +195,9 @@ impl Playback {
             | PlaybackState::Ready { generation }
             | PlaybackState::Playing { generation }
             | PlaybackState::Paused { generation } => generation,
-            PlaybackState::Empty
-            | PlaybackState::Ended { .. }
-            | PlaybackState::Failed { .. } => return false,
+            PlaybackState::Empty | PlaybackState::Ended { .. } | PlaybackState::Failed { .. } => {
+                return false;
+            }
         };
         if current != generation {
             return false;
@@ -207,9 +223,9 @@ impl Playback {
                 self.state = PlaybackState::Playing { generation };
                 Transport::Restart
             }
-            PlaybackState::Empty
-            | PlaybackState::Loading { .. }
-            | PlaybackState::Failed { .. } => Transport::None,
+            PlaybackState::Empty | PlaybackState::Loading { .. } | PlaybackState::Failed { .. } => {
+                Transport::None
+            }
         }
     }
 
@@ -220,9 +236,9 @@ impl Playback {
             | PlaybackState::Playing { generation }
             | PlaybackState::Paused { generation }
             | PlaybackState::Ended { generation } => generation,
-            PlaybackState::Empty
-            | PlaybackState::Loading { .. }
-            | PlaybackState::Failed { .. } => return None,
+            PlaybackState::Empty | PlaybackState::Loading { .. } | PlaybackState::Failed { .. } => {
+                return None;
+            }
         };
         let result = match self.duration {
             Some(duration) => target.min(duration),
@@ -239,7 +255,9 @@ impl Playback {
     pub fn seek_by(&mut self, delta_ms: i64) -> Option<Duration> {
         let target = if delta_ms >= 0 {
             let millis = u64::try_from(delta_ms).unwrap_or(u64::MAX);
-            self.position.checked_add(Duration::from_millis(millis)).unwrap_or(Duration::MAX)
+            self.position
+                .checked_add(Duration::from_millis(millis))
+                .unwrap_or(Duration::MAX)
         } else {
             self.position
                 .checked_sub(Duration::from_millis(delta_ms.unsigned_abs()))
@@ -254,7 +272,7 @@ impl Playback {
             return None;
         }
         let duration = self.duration?;
-        self.seek_to(duration * f64::from(fraction.clamp(0.0, 1.0)))
+        self.seek_to(duration.mul_f64(f64::from(fraction.clamp(0.0, 1.0))))
     }
 
     /// Mencatat backend mulai memutar lagu dengan generation yang sama.
@@ -264,9 +282,9 @@ impl Playback {
             | PlaybackState::Ready { generation }
             | PlaybackState::Paused { generation }
             | PlaybackState::Playing { generation } => generation,
-            PlaybackState::Empty
-            | PlaybackState::Ended { .. }
-            | PlaybackState::Failed { .. } => return false,
+            PlaybackState::Empty | PlaybackState::Ended { .. } | PlaybackState::Failed { .. } => {
+                return false;
+            }
         };
         if current != generation {
             return false;
@@ -367,38 +385,77 @@ mod tests {
             PlaybackError::LoginRequired.message(),
             "YouTube meminta login. Lanjutkan di YouTube Music."
         );
-        assert_eq!(PlaybackError::Unavailable.message(), "Audio tidak tersedia. Coba lagu lain.");
+        assert_eq!(
+            PlaybackError::Unavailable.message(),
+            "Audio tidak tersedia. Coba lagu lain."
+        );
         assert_eq!(
             PlaybackError::RateLimited.message(),
             "Terlalu banyak permintaan. Coba lagi nanti."
         );
-        assert_eq!(PlaybackError::Temporary.message(), "Koneksi ke YouTube terputus. Coba lagi.");
-        assert_eq!(PlaybackError::UnsupportedLocal.message(), "Pilih MP3, M4A, atau WAV.");
-        assert_eq!(PlaybackError::UnreadableLocal.message(), "Berkas tidak terbaca.");
-        assert_eq!(PlaybackError::OversizeLocal.message(), "Batas berkas impor 64 MB.");
-        assert_eq!(PlaybackError::JobFailed.message(), "Proses terhenti. Coba lagi.");
-        assert_eq!(PlaybackError::PlayerFailed.message(), "Gagal memutar audio. Coba lagu lain.");
+        assert_eq!(
+            PlaybackError::Temporary.message(),
+            "Koneksi ke YouTube terputus. Coba lagi."
+        );
+        assert_eq!(
+            PlaybackError::UnsupportedLocal.message(),
+            "Pilih MP3, M4A, atau WAV."
+        );
+        assert_eq!(
+            PlaybackError::UnreadableLocal.message(),
+            "Berkas tidak terbaca."
+        );
+        assert_eq!(
+            PlaybackError::OversizeLocal.message(),
+            "Batas berkas impor 64 MB."
+        );
+        assert_eq!(
+            PlaybackError::JobFailed.message(),
+            "Proses terhenti. Coba lagi."
+        );
+        assert_eq!(
+            PlaybackError::PlayerFailed.message(),
+            "Gagal memutar audio. Coba lagu lain."
+        );
         assert_eq!(PlaybackError::Other("pesan lain").message(), "pesan lain");
     }
 
     #[test]
     fn from_message_roundtrips_pinned_strings_and_falls_back_to_other() {
         let pinned = [
-            (PlaybackError::LoginRequired, "YouTube meminta login. Lanjutkan di YouTube Music."),
-            (PlaybackError::Unavailable, "Audio tidak tersedia. Coba lagu lain."),
-            (PlaybackError::RateLimited, "Terlalu banyak permintaan. Coba lagi nanti."),
-            (PlaybackError::Temporary, "Koneksi ke YouTube terputus. Coba lagi."),
+            (
+                PlaybackError::LoginRequired,
+                "YouTube meminta login. Lanjutkan di YouTube Music.",
+            ),
+            (
+                PlaybackError::Unavailable,
+                "Audio tidak tersedia. Coba lagu lain.",
+            ),
+            (
+                PlaybackError::RateLimited,
+                "Terlalu banyak permintaan. Coba lagi nanti.",
+            ),
+            (
+                PlaybackError::Temporary,
+                "Koneksi ke YouTube terputus. Coba lagi.",
+            ),
             (PlaybackError::UnsupportedLocal, "Pilih MP3, M4A, atau WAV."),
             (PlaybackError::UnreadableLocal, "Berkas tidak terbaca."),
             (PlaybackError::OversizeLocal, "Batas berkas impor 64 MB."),
             (PlaybackError::JobFailed, "Proses terhenti. Coba lagi."),
-            (PlaybackError::PlayerFailed, "Gagal memutar audio. Coba lagu lain."),
+            (
+                PlaybackError::PlayerFailed,
+                "Gagal memutar audio. Coba lagu lain.",
+            ),
         ];
         for (error, message) in pinned {
             assert_eq!(error.message(), message);
             assert_eq!(PlaybackError::from_message(message), error);
         }
-        assert_eq!(PlaybackError::from_message("pesan lain"), PlaybackError::Other("pesan lain"));
+        assert_eq!(
+            PlaybackError::from_message("pesan lain"),
+            PlaybackError::Other("pesan lain")
+        );
     }
 
     #[test]
@@ -418,7 +475,10 @@ mod tests {
         let next = playback.begin_load();
         assert_eq!(next, 2);
         assert_eq!(playback.generation(), next);
-        assert_eq!(playback.state(), PlaybackState::Loading { generation: next });
+        assert_eq!(
+            playback.state(),
+            PlaybackState::Loading { generation: next }
+        );
         assert_eq!(playback.position(), Duration::ZERO);
         assert_eq!(playback.duration(), None);
         assert_eq!(playback.listened(), Duration::ZERO);
@@ -462,7 +522,10 @@ mod tests {
         assert_eq!(playback.state(), PlaybackState::Ready { generation });
 
         assert!(playback.failed(generation, PlaybackError::Unavailable));
-        let failed = PlaybackState::Failed { generation, error: PlaybackError::Unavailable };
+        let failed = PlaybackState::Failed {
+            generation,
+            error: PlaybackError::Unavailable,
+        };
         assert_eq!(playback.state(), failed);
         assert!(!playback.failed(generation, PlaybackError::Temporary));
         assert_eq!(playback.state(), failed);
@@ -519,7 +582,10 @@ mod tests {
         assert_eq!(playback.toggle(), Transport::None);
         assert_eq!(
             playback.state(),
-            PlaybackState::Failed { generation, error: PlaybackError::Temporary }
+            PlaybackState::Failed {
+                generation,
+                error: PlaybackError::Temporary
+            }
         );
     }
 

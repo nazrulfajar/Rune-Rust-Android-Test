@@ -66,7 +66,10 @@ mod tests {
     #[test]
     fn panicked_job_returns_error_and_clears_the_slot() {
         let mut job = Some(worker::<i32>(|| panic!("pekerja sengaja gagal")));
-        assert_eq!(take_when_ready(&mut job), Some(Err("Proses terhenti. Coba lagi.")));
+        assert_eq!(
+            take_when_ready(&mut job),
+            Some(Err("Proses terhenti. Coba lagi."))
+        );
         assert!(job.is_none());
         assert_eq!(take(&mut job), None);
     }

@@ -162,7 +162,8 @@ impl State {
         let generation = self.playback.generation();
         self.playback.sync_progress(generation, position, duration);
         if let Some(target) = self.playback.seek_fraction(fraction)
-            && let Some(p) = &self.player {
+            && let Some(p) = &self.player
+        {
             p.seek(target.as_secs_f64());
         }
     }
@@ -180,7 +181,8 @@ impl State {
         let generation = self.playback.generation();
         self.playback.sync_progress(generation, position, duration);
         if let Some(target) = self.playback.seek_by((seconds * 1000.0) as i64)
-            && let Some(p) = &self.player {
+            && let Some(p) = &self.player
+        {
             p.seek(target.as_secs_f64());
         }
     }
@@ -495,9 +497,13 @@ mod tests {
     #[test]
     fn picked_keeps_queue_and_title_until_local_result() {
         let mut s = State::default();
-        s.queue.set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
+        s.queue
+            .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
         s.title = "Lama".into();
-        picked(&mut s, Ok(Some(FileHandle::from_bytes("lagu.wav", vec![1, 2, 3]))));
+        picked(
+            &mut s,
+            Ok(Some(FileHandle::from_bytes("lagu.wav", vec![1, 2, 3]))),
+        );
         assert_eq!(s.title, "Lama");
         assert_eq!(s.queue.len(), 1);
         assert_eq!(s.queue.current_index(), Some(0));
@@ -510,7 +516,8 @@ mod tests {
     #[test]
     fn picked_error_keeps_queue() {
         let mut s = State::default();
-        s.queue.set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
+        s.queue
+            .set_tracks(vec![Track::new("A", "B", "abc-123_AAA")]);
         s.title = "Lama".into();
         picked(&mut s, Err("Berkas tidak terbaca."));
         assert_eq!(s.message, "Berkas tidak terbaca.");
