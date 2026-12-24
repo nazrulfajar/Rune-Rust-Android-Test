@@ -45,7 +45,7 @@ fn detail_line(s: &State) -> String {
     let Some(track) = s.queue.current() else {
         return base;
     };
-    if s.detail == track.artist {
+    if s.detail == track.artist && track.artist != "YouTube Music" {
         format!("{base} \u{b7} YouTube Music")
     } else {
         base
@@ -393,7 +393,7 @@ fn recovery_inline(s: &State, t: &Theme, compact: bool) -> El {
 }
 
 /// Toggle antrean bilah lebar: ghost teks-saja, label selalu "Antrean",
-/// glif \u{2261} di depan dan chevron v (terbuka) / ^ (tertutup) (1207).
+/// glif \u{2261} di depan dan chevron \u{2304} (terbuka) / \u{2303} (tertutup) (1207).
 fn queue_toggle_ghost(s: &State, t: &Theme) -> El {
     row()
         .key("queue-toggle")
@@ -411,11 +411,11 @@ fn queue_toggle_ghost(s: &State, t: &Theme) -> El {
         .child(
             text("\u{2261}")
                 .font(theme::track())
-                .color(t.primary),
+                .color(if s.queue_open { t.primary } else { t.ink }),
         )
         .child(text("Antrean").font(theme::emphasis()).color(t.ink))
         .child(
-            text(if s.queue_open { "v" } else { "^" })
+            text(if s.queue_open { "\u{2304}" } else { "\u{2303}" })
                 .font(theme::emphasis())
                 .color(t.ink),
         )

@@ -82,7 +82,7 @@ pub(crate) fn search_bar(s: &State, t: &Theme, pill_width: f32) -> El {
     if !s.query.text.is_empty() {
         field = field.child(
             el().key("search-clear")
-                .size(40., 48.)
+                .size(48., 48.)
                 .center()
                 .focusable(true)
                 .label("Bersihkan pencarian")

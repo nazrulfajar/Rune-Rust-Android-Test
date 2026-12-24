@@ -772,9 +772,9 @@ fn no_results(s: &State, t: &Theme) -> El {
 pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
     // Tujuan Pustaka (5400): 72 unit pada Mobile, 64 unit pada Desktop.
     let height = if layout.is_mobile() { 72. } else { 64. };
-    // Glyph interim Lagu di Perangkat: folder pada Wide/Medium, bentuk
-    // ponsel pada Mobile; primary tanpa chip seperti Suasana Daftar.
-    let device_glyph = if layout.is_mobile() { "▯" } else { "🗀" };
+    // Ikon awal Lagu di Perangkat memakai motif chip row_icon yang sama
+    // dengan Antrean sesi (digambar persegi, terbukti tampil); tidak ada
+    // glyph folder astral/emoji yang bergantung pada fallback font.
     page(layout)
         .child(
             col()
@@ -788,7 +788,7 @@ pub(crate) fn library(s: &State, t: &Theme, layout: Layout) -> El {
                         "MP3, M4A, WAV",
                         height,
                         "file",
-                        glyph_icon(device_glyph, t),
+                        row_icon("Lagu di Perangkat", t),
                         t,
                     )
                     .on_press(pick),

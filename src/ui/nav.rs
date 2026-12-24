@@ -177,7 +177,7 @@ fn queue_row(s: &State, t: &Theme) -> El {
         .radius(12.)
         .focusable(true)
         .label(format!("Antrean, {count} lagu"))
-        .fill(if s.queue_open { t.control } else { t.bar })
+        .fill(if s.queue_open { t.nav_active } else { t.bar })
         .on_press(|s: &mut State| s.toggle_queue())
         .child(marker(false, t))
         .child(
