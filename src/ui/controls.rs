@@ -48,19 +48,11 @@ pub(crate) fn icon_button(glyph: &'static str, label: &'static str, t: &Theme) -
 
 /// Bidang kueri dan tombol Cari. Satu instance per pohon UI.
 /// `pill_width` adalah lebar tetap tombol Cari (96 di top bar, 72 di mobile).
-pub(crate) fn search_bar(s: &State, t: &Theme, pill_width: f32) -> El {
-    let mut field = row()
-        .grow(1.)
-        .shrink()
-        .h(48.)
-        .radius(900.)
-        .fill(t.control)
+pub(crate) fn search_bar(s: &State, t: &Theme, _pill_width: f32) -> El {
+    row()
+        .w_full()
+        .gap(8.)
         .items_center()
-        .child(
-            el().w(40.)
-                .center()
-                .child(text("⌕").font(theme::track()).color(t.ash)),
-        )
         .child(
             text_input(&s.query, type_::BODY)
                 .key("query")
@@ -78,29 +70,16 @@ pub(crate) fn search_bar(s: &State, t: &Theme, pill_width: f32) -> El {
                     s.go(Route::Search);
                     s.search();
                 }),
-        );
-    if !s.query.text.is_empty() {
-        field = field.child(
-            el().key("search-clear")
-                .size(48., 48.)
-                .center()
-                .focusable(true)
-                .label("Bersihkan pencarian")
-                .child(text("✕").font(theme::emphasis()).color(t.ash))
-                .on_press(|s: &mut State| s.query = TextEdit::new("")),
-        );
-    }
-    row().w_full().gap(8.).items_center().child(field).child(
-        pill_fixed("Cari", true, t, pill_width)
-            .key("search")
-            .on_press(|s: &mut State| {
-                s.go(Route::Search);
-                s.search();
-            }),
-    )
+        )
+        .child(
+            pill("Cari", true, t)
+                .key("search")
+                .on_press(|s: &mut State| {
+                    s.go(Route::Search);
+                    s.search();
+                }),
+        )
 }
-
-/// Motif gelombang Voidwave: 15 batang 3 unit dengan sela 3 unit.
 pub(crate) fn wave(seed: &str, coral: bool, t: &Theme) -> El {
     let mut bars = row().items_center().gap(3.);
     for i in 0..15 {

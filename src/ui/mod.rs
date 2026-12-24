@@ -544,12 +544,29 @@ mod tests {
     fn home_explore_content_within_window() {
         let mut rt = app((1100., 760.), State::default());
         rt.frame(0.);
-        let explore = rt.find("explore");
-        let grid = rt.find("mood-grid");
-        let mood0 = rt.find("mood-0");
+        for key in ["explore", "mood-grid", "mood-0"] {
+            let point = rt.find(key).unwrap_or_else(|| panic!("missing {key}"));
+            let (x, y) = point;
+            assert!(
+                (0. ..1100.).contains(&x) && (0. ..760.).contains(&y),
+                "{key} centre at {point:?} outside 1100x760 window"
+            );
+            if key == "explore" || key == "mood-0" {
+                assert!(
+                    y > 96. && y < 760.,
+                    "{key} centre at {point:?} not below topbar in window"
+                );
+            }
+        }
         let mut wide = app((1200., 800.), State::default());
         wide.frame(0.);
-        let mood3 = wide.find("mood-3");
-        panic!("DIAG explore={explore:?} grid={grid:?} mood0={mood0:?} mood3={mood3:?}");
+        let point = wide
+            .find("mood-3")
+            .unwrap_or_else(|| panic!("missing mood-3 at 1200x800"));
+        let (x, y) = point;
+        assert!(
+            (0. ..1200.).contains(&x) && (0. ..800.).contains(&y),
+            "mood-3 centre at {point:?} outside 1200x800 window"
+        );
     }
 }
