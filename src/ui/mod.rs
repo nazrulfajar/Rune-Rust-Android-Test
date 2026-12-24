@@ -43,7 +43,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             .grow(1.)
             .shrink()
             .min_h(0.)
-            .child(nav::topbar(s, &theme, layout, width))
+            .child(nav::topbar(s, &theme, layout))
             .child(content);
         match layout {
             Layout::Mobile => col()
@@ -52,7 +52,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .min_h(0.)
                 .child(main)
                 .child(player::mini(s, &theme, width))
-                .child(nav::tabbar(s, &theme, width)),
+                .child(nav::tabbar(s, &theme)),
             Layout::Medium => {
                 let mut stage = row()
                     .w_full()

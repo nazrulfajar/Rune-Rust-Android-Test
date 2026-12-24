@@ -532,7 +532,7 @@ pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
     // Bidang pencarian hanya di layar ini pada Mobile; pada >=600 sudah
     // ada di top bar shell.
     if layout.is_mobile() {
-        outer = outer.child(search_bar(s, t, 72.));
+        outer = outer.child(search_bar(s, t));
     }
     let mut list = col()
         .w_full()
