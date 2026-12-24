@@ -1,7 +1,7 @@
 //! Shell navigasi responsif: top bar, sidebar, rail, dan tab bawah.
 //! Acuan: frame Voidwave-Apple 2067, 2106, 1233, 2085, 1250, dan 1260.
 
-use super::controls::{icon_button, marker, nav_item, rail_item, search_bar, tab_item, wave};
+use super::controls::{icon_button, nav_item, rail_item, search_bar, tab_item, wave};
 use super::layout::Layout;
 use super::theme::{self, Theme};
 use crate::state::{Route, State};
@@ -22,13 +22,11 @@ fn back_button(t: &Theme) -> El {
         .on_press(|s: &mut State| s.back())
 }
 
-pub(crate) fn topbar(s: &State, t: &Theme, layout: Layout, width: f32) -> El {
+pub(crate) fn topbar(s: &State, t: &Theme, layout: Layout) -> El {
     if layout.is_mobile() {
-        // Ponsel: judul di kiri, tombol bulat Cari di kanan (frame 2085);
-        // inset 320 lebih sempit (frame 1260), tanpa back di Cari mobile.
-        let px = if width < 400. { 16. } else { 20. };
-        let mut bar = row().w_full().h(64.).px(px).gap(8.).items_center();
-        if s.route != Route::Search && !s.back_stack.is_empty() {
+        // Ponsel: judul 34/600 di kiri, tombol bulat Cari di kanan (frame 2085).
+        let mut bar = row().w_full().h(64.).px(20.).gap(8.).items_center();
+        if !s.back_stack.is_empty() {
             bar = bar.child(back_button(t));
         }
         bar = bar.child(
@@ -67,15 +65,15 @@ pub(crate) fn topbar(s: &State, t: &Theme, layout: Layout, width: f32) -> El {
                 .truncate(),
         )
         .child(el().grow(1.))
-        .child(row().w(search_w).shrink().child(search_bar(s, t, 96.)));
+        .child(row().w(search_w).shrink().child(search_bar(s, t)));
     bar
 }
 
-/// Motif spektrum merek: enam batang 3,5 unit, seperti komponen "Merek".
+/// Motif spektrum merek: enam batang 4 unit, seperti komponen "Merek".
 fn mark(t: &Theme) -> El {
     let mut bars = row().gap(2.).items_center();
     for h in [10., 21., 33., 18., 27., 12.] {
-        bars = bars.child(el().w(3.5).h(h).radius(2.).fill(t.primary));
+        bars = bars.child(el().w(4.).h(h).radius(2.).fill(t.primary));
     }
     bars
 }
@@ -95,7 +93,7 @@ fn meter(playing: bool, t: &Theme) -> El {
     let mut bars = row().items_end().gap(1.);
     for h in [10., 18., 7., 14., 9.] {
         bars = bars.child(
-            el().w(2.5)
+            el().w(3.)
                 .h(if playing { h } else { 4. })
                 .radius(1.)
                 .fill(if playing { t.primary } else { t.ash }),
@@ -106,28 +104,14 @@ fn meter(playing: bool, t: &Theme) -> El {
 
 fn song_status(s: &State, t: &Theme) -> Option<El> {
     if let Some(p) = &s.player {
-        if p.is_playing() {
-            Some(
-                row()
-                    .items_center()
-                    .gap(8.)
-                    .child(meter(true, t))
-                    .child(text("Diputar").font(theme::label()).color(t.highlight)),
-            )
-        } else {
-            // Dijeda: dua batang vertikal 4 × 14 krem, bukan meter gepeng.
-            let pause = row()
-                .gap(4.)
-                .child(el().size(4., 14.).radius(1.).fill(t.ink))
-                .child(el().size(4., 14.).radius(1.).fill(t.ink));
-            Some(
-                row()
-                    .items_center()
-                    .gap(8.)
-                    .child(pause)
-                    .child(text("Dijeda").font(theme::label()).color(t.ink)),
-            )
-        }
+        let playing = p.is_playing();
+        Some(
+            row().items_center().gap(8.).child(meter(playing, t)).child(
+                text(if playing { "Diputar" } else { "Dijeda" })
+                    .font(theme::label())
+                    .color(if playing { t.highlight } else { t.ink }),
+            ),
+        )
     } else if s.loading.is_some() {
         Some(
             row()
@@ -141,30 +125,49 @@ fn song_status(s: &State, t: &Theme) -> Option<El> {
     }
 }
 
-/// Lagu aktif di sidebar: status dan sampul 192, ditambatkan ke bawah
-/// oleh spacer di `sidebar`; tanpa judul/artis di bawah sampul.
+/// Lagu aktif di sidebar: status, sampul 192, serta judul dan artisnya.
 fn active_song(s: &State, t: &Theme) -> El {
-    let title = match s.queue.current() {
-        Some(track) => track.title.clone(),
-        None => s.title.clone(),
+    let (title, artist) = match s.queue.current() {
+        Some(track) => (track.title.clone(), track.artist.clone()),
+        None if s.loading.is_some() => (s.title.clone(), "Menyiapkan audio…".to_owned()),
+        None => (s.title.clone(), s.detail.clone()),
     };
     let mut block = col().w_full().gap(8.).pl(14.).pt(16.);
     if let Some(status) = song_status(s, t) {
         block = block.child(status);
     }
-    block.child(
-        el().size(192., 192.)
-            .radius(16.)
-            .fill(t.group)
-            .border(1., t.edge)
-            .center()
-            .child(wave(&title, false, t)),
-    )
+    block = block
+        .child(
+            el().size(192., 192.)
+                .radius(16.)
+                .fill(t.group)
+                .border(1., t.edge)
+                .center()
+                .child(wave(&title, false, t)),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(2.)
+                .child(
+                    text(title)
+                        .font(theme::emphasis())
+                        .color(t.ink)
+                        .truncate()
+                        .w_full(),
+                )
+                .child(
+                    text(artist)
+                        .font(theme::label())
+                        .color(t.muted)
+                        .truncate()
+                        .w_full(),
+                ),
+        );
+    block
 }
 
 /// Baris "Antrean" sidebar (komponen 1195): membuka atau menutup panel antrean.
-/// Slot awal sama dengan `nav_item` (3 + 13 + 24 + 13) agar label di x 53;
-/// ikon selalu berwarna utama.
 fn queue_row(s: &State, t: &Theme) -> El {
     let count = s.queue.len();
     let badge = if count > 99 {
@@ -176,19 +179,19 @@ fn queue_row(s: &State, t: &Theme) -> El {
         .key("sidebar-queue")
         .w_full()
         .h(48.)
-        .gap(13.)
+        .px(16.)
+        .gap(14.)
         .items_center()
         .radius(12.)
         .focusable(true)
         .label(format!("Antrean, {count} lagu"))
-        .fill(if s.queue_open { t.nav_active } else { t.bar })
+        .fill(if s.queue_open { t.control } else { t.bar })
         .on_press(|s: &mut State| s.toggle_queue())
-        .child(marker(false, t))
-        .child(
-            el().w(24.)
-                .center()
-                .child(text("≡").font(theme::track()).color(t.primary)),
-        )
+        .child(text("≡").font(theme::track()).color(if s.queue_open {
+            t.highlight
+        } else {
+            t.muted
+        }))
         .child(
             text("Antrean")
                 .font(theme::emphasis())
@@ -207,7 +210,7 @@ fn queue_row(s: &State, t: &Theme) -> El {
 
 pub(crate) fn sidebar(s: &State, t: &Theme) -> El {
     let mut body = col()
-        .w(247.)
+        .w(248.)
         .h_full()
         .fill(t.bar)
         .px(14.)
@@ -221,20 +224,26 @@ pub(crate) fn sidebar(s: &State, t: &Theme) -> El {
         .child(nav_item(Route::Library, "Pustaka", s.route == Route::Library, t).key("nav-library"))
         .child(
             text("Sesi ini")
-                .font(theme::label_bold())
+                .font(theme::label())
                 .color(t.ash)
                 .pt(20.)
                 .pl(15.),
         )
-        .child(queue_row(s, t))
-        .child(spacer());
+        .child(queue_row(s, t));
     if !s.title.is_empty() || s.queue.current().is_some() {
         body = body.child(active_song(s, t));
     }
     row()
         .key("sidebar")
         .h_full()
-        .child(body)
+        .child(
+            body.child(spacer()).child(
+                text(format!("Voidwave {}", env!("CARGO_PKG_VERSION")))
+                    .font(theme::caption())
+                    .color(t.ash)
+                    .pl(14.),
+            ),
+        )
         .child(el().w(1.).h_full().fill(t.edge))
 }
 
@@ -244,7 +253,7 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
         .h_full()
         .child(
             col()
-                .w(71.)
+                .w(72.)
                 .h_full()
                 .fill(t.bar)
                 .py(16.)
@@ -252,12 +261,16 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
                 .gap(3.)
                 .child(mark(t))
                 .child(el().h(32.))
-                .child(rail_item(Route::Home, "Beranda", s.route == Route::Home, t).key("nav-home"))
                 .child(
-                    rail_item(Route::Search, "Cari", s.route == Route::Search, t).key("nav-search"),
+                    rail_item(Route::Home, "Beranda", "B", s.route == Route::Home, t)
+                        .key("nav-home"),
                 )
                 .child(
-                    rail_item(Route::Library, "Pustaka", s.route == Route::Library, t)
+                    rail_item(Route::Search, "Cari", "C", s.route == Route::Search, t)
+                        .key("nav-search"),
+                )
+                .child(
+                    rail_item(Route::Library, "Pustaka", "P", s.route == Route::Library, t)
                         .key("nav-library"),
                 )
                 .child(el().h(24.))
@@ -277,7 +290,7 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
                         .child(text("≡").font(theme::track()).color(if s.queue_open {
                             t.highlight
                         } else {
-                            t.ink
+                            t.muted
                         })),
                 )
                 .child(spacer()),
@@ -285,19 +298,17 @@ pub(crate) fn rail(s: &State, t: &Theme) -> El {
         .child(el().w(1.).h_full().fill(t.edge))
 }
 
-pub(crate) fn tabbar(s: &State, t: &Theme, width: f32) -> El {
-    // Bilah tab melayang 66 unit berisi tiga tujuan 56 unit (frame 2085);
-    // inset 320 lebih sempit (frame 1260), wadah `tab_bar` radius 33.
-    let px = if width < 400. { 12. } else { 16. };
-    col().key("tabbar").w_full().px(px).pb(8.).child(
+pub(crate) fn tabbar(s: &State, t: &Theme) -> El {
+    // Bilah tab melayang 66 unit berisi tiga tujuan 56 unit (frame 2085).
+    col().key("tabbar").w_full().px(16.).pb(8.).child(
         row()
             .w_full()
             .h(66.)
             .px(5.)
             .py(5.)
             .items_center()
-            .radius(33.)
-            .fill(t.tab_bar)
+            .radius(16.)
+            .fill(t.group)
             .role("tablist")
             .child(tab_item(Route::Home, "Beranda", s.route == Route::Home, t).key("nav-home"))
             .child(tab_item(Route::Search, "Cari", s.route == Route::Search, t).key("nav-search"))
