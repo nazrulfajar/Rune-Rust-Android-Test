@@ -386,6 +386,7 @@ fn explore_section(t: &Theme, layout: Layout, width: f32, top_gap: f32) -> El {
     };
     let available = (width - pad * 2.).max(120.);
     col()
+        .key("explore")
         .w_full()
         .px(pad)
         .pt(top_gap + spacing)
@@ -433,12 +434,13 @@ fn mood_list(t: &Theme, width: f32) -> El {
         if index > 0 {
             group = group.child(divider(inset, t));
         }
-        group = group.child(mood_row(name, query, height, show_icon, t));
+        group = group.child(mood_row(index, name, query, height, show_icon, t));
     }
     group
 }
 
 fn mood_row(
+    index: usize,
     name: &'static str,
     query: &'static str,
     height: f32,
@@ -446,6 +448,7 @@ fn mood_row(
     t: &Theme,
 ) -> El {
     let mut bar = row()
+        .key(format!("mood-{index}"))
         .w_full()
         .h(height)
         .px(18.)
@@ -470,11 +473,12 @@ fn mood_row(
 
 fn mood_grid(width: f32, layout: Layout, t: &Theme) -> El {
     let per_row = mood_columns(width - padding(layout) * 2.);
-    let mut grid = col().w_full().gap(8.);
-    for chunk in MOODS.chunks(per_row) {
+    let mut grid = col().key("mood-grid").w_full().gap(8.);
+    for (chunk_index, chunk) in MOODS.chunks(per_row).enumerate() {
         let mut line = row().w_full().gap(8.);
-        for (name, query) in chunk {
-            line = line.child(mood_card(name, query, per_row, t));
+        for (offset, (name, query)) in chunk.iter().enumerate() {
+            let index = chunk_index * per_row + offset;
+            line = line.child(mood_card(index, name, query, per_row, t));
         }
         for _ in chunk.len()..per_row {
             line = line.child(el().grow(1.));
@@ -486,9 +490,16 @@ fn mood_grid(width: f32, layout: Layout, t: &Theme) -> El {
 
 /// Kartu Suasana Desktop (1203): per_row 4 setinggi 88 tanpa ikon;
 /// per_row <= 2 setinggi 70 dengan glyph suasana primary di kiri tanpa chip.
-fn mood_card(name: &'static str, query: &'static str, per_row: usize, t: &Theme) -> El {
+fn mood_card(
+    index: usize,
+    name: &'static str,
+    query: &'static str,
+    per_row: usize,
+    t: &Theme,
+) -> El {
     let wide_card = per_row >= 4;
     let mut card = row()
+        .key(format!("mood-{index}"))
         .grow(1.)
         .h(if wide_card { 88. } else { 70. })
         .px(18.)
