@@ -144,6 +144,7 @@ mod tests {
         assert!(q.is_empty());
         assert_eq!(q.current_index(), None);
         assert_eq!(q.previous(), None);
+        assert!(!q.has_previous());
         assert!(!q.has_next());
     }
 
@@ -162,6 +163,21 @@ mod tests {
         assert_eq!(q.current_index(), Some(0));
         assert_eq!(q.current(), Some(&"d"));
         assert!(!q.has_previous());
+    }
+
+    #[test]
+    fn set_tracks_empty_clears_current() {
+        let mut q = queue(&["a", "b"]);
+        assert_eq!(q.select(1), Some(1));
+        q.set_tracks(vec![]);
+        assert!(q.is_empty());
+        assert_eq!(q.current_index(), None);
+        assert_eq!(q.current(), None);
+        assert!(!q.has_previous());
+        assert!(!q.has_next());
+        assert_eq!(q.previous(), None);
+        assert_eq!(q.advance(), None);
+        assert!(q.entries().is_empty());
     }
 
     #[test]

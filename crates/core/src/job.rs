@@ -26,3 +26,51 @@ pub fn take<T>(job: &mut Option<Pending<T>>) -> Option<Answer<T>> {
     *job = None;
     Some(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn take_when_ready<T>(job: &mut Option<Pending<T>>) -> Option<Answer<T>> {
+        for _ in 0..100_000 {
+            if let Some(result) = take(job) {
+                return Some(result);
+            }
+            std::thread::yield_now();
+        }
+        None
+    }
+
+    #[test]
+    fn successful_job_is_delivered_exactly_once() {
+        let mut job = Some(worker(|| Ok(42)));
+        assert_eq!(take_when_ready(&mut job), Some(Ok(42)));
+        assert!(job.is_none());
+        assert_eq!(take(&mut job), None);
+    }
+
+    #[test]
+    fn take_on_empty_keeps_the_pending_slot() {
+        let (gate_send, gate_receive) = std::sync::mpsc::channel::<()>();
+        let mut job = Some(worker(move || {
+            let _ = gate_receive.recv();
+            Ok("selesai")
+        }));
+        assert_eq!(take(&mut job), None);
+        assert!(job.is_some());
+        let _ = gate_send.send(());
+        assert_eq!(take_when_ready(&mut job), Some(Ok("selesai")));
+        assert!(job.is_none());
+    }
+
+    #[test]
+    fn panicked_job_returns_error_and_clears_the_slot() {
+        let mut job = Some(worker::<i32>(|| panic!("pekerja sengaja gagal")));
+        assert_eq!(
+            take_when_ready(&mut job),
+            Some(Err("Proses terhenti. Coba lagi."))
+        );
+        assert!(job.is_none());
+        assert_eq!(take(&mut job), None);
+    }
+}
