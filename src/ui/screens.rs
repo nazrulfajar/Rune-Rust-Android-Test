@@ -361,16 +361,23 @@ fn explore_section(t: &Theme, layout: Layout, width: f32, top_gap: f32) -> El {
                 .font(theme::body())
                 .color(t.muted),
         );
-    let header = if layout == Layout::Wide {
-        let flow_width = ((width - pad * 2.) * 0.38).clamp(160., 579.);
+    let header = if layout.is_mobile() {
+        titles.w_full()
+    } else {
+        // Arus suara (1202) mengisi sisi kanan atas blok Ambiente pada
+        // Desktop dan Medium; clamp Medium lebih kecil daripada Desktop.
+        let (min_flow, max_flow) = if layout == Layout::Wide {
+            (160., 579.)
+        } else {
+            (140., 320.)
+        };
+        let flow_width = ((width - pad * 2.) * 0.38).clamp(min_flow, max_flow);
         row()
             .w_full()
             .items_center()
             .gap(24.)
             .child(titles.grow(1.).shrink())
             .child(sound_flow("arus", flow_width, t))
-    } else {
-        titles.w_full()
     };
     let moods = if layout.is_mobile() {
         mood_list(t, width)
@@ -402,7 +409,7 @@ fn sound_flow(seed: &str, width: f32, t: &Theme) -> El {
     let bars = ((width / 6.).floor() as usize).clamp(24, 96);
     let mut strip = row().items_center().gap(3.);
     for i in 0..bars {
-        let h = 8. + ((i * 37 + seed.len() * 11) % 9) as f32 * 6.;
+        let h = 32. + 24. * (i as f32 * 0.45 + seed.len() as f32 * 0.1).sin();
         strip = strip.child(el().w(3.).h(h).radius(1.).fill(t.primary));
     }
     strip
@@ -451,7 +458,7 @@ fn mood_row(
         .label(name)
         .on_press(move |s: &mut State| s.start_mood(query));
     if show_icon {
-        bar = bar.child(row_icon(name, t));
+        bar = bar.child(glyph_icon(mood_glyph(name), t));
     }
     bar.child(
         text(name)
@@ -460,7 +467,7 @@ fn mood_row(
             .grow(1.)
             .truncate(),
     )
-    .child(wave(name, name == "Senja akustik", t))
+    .child(mood_wave(name, t))
     .child(text("\u{203a}").font(theme::track()).color(t.ash))
 }
 
@@ -503,7 +510,9 @@ fn mood_card(
         .focusable(true)
         .label(name)
         .on_press(move |s: &mut State| s.start_mood(query));
-    let _ = wide_card;
+    if !wide_card {
+        card = card.child(glyph_icon(mood_glyph(name), t));
+    }
     card.child(
         text(name)
             .font(theme::emphasis())
@@ -511,7 +520,7 @@ fn mood_card(
             .grow(1.)
             .truncate(),
     )
-    .child(wave(name, name == "Senja akustik", t))
+    .child(mood_wave(name, t))
     .child(text("\u{203a}").font(theme::track()).color(t.ash))
 }
 
@@ -532,7 +541,7 @@ pub(crate) fn search(s: &State, t: &Theme, layout: Layout) -> El {
     // Bidang pencarian hanya di layar ini pada Mobile; pada >=600 sudah
     // ada di top bar shell.
     if layout.is_mobile() {
-        outer = outer.child(search_bar(s, t));
+        outer = outer.child(search_bar(s, t, 72.));
     }
     let mut list = col()
         .w_full()

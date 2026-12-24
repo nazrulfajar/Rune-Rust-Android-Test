@@ -32,7 +32,7 @@ mod tests {
     use super::*;
 
     fn take_when_ready<T>(job: &mut Option<Pending<T>>) -> Option<Answer<T>> {
-        for _ in 0..100_000 {
+        for _ in 0..1_000_000 {
             if let Some(result) = take(job) {
                 return Some(result);
             }
@@ -65,7 +65,14 @@ mod tests {
 
     #[test]
     fn panicked_job_returns_error_and_clears_the_slot() {
-        let mut job = Some(worker::<i32>(|| panic!("pekerja sengaja gagal")));
+        let (started_send, started_receive) = std::sync::mpsc::channel::<()>();
+        let mut job = Some(worker::<i32>(move || {
+            let _ = started_send.send(());
+            panic!("pekerja sengaja gagal")
+        }));
+        // Pekerja sudah pasti berjalan sebelum panic; tinggal menunggu
+        // disconnect-nya, bukan lagi spawn thread-nya.
+        assert!(started_receive.recv().is_ok());
         assert_eq!(
             take_when_ready(&mut job),
             Some(Err("Proses terhenti. Coba lagi."))
