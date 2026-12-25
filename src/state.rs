@@ -5,7 +5,10 @@ use crate::windows::Player;
 #[cfg(not(windows))]
 use rune::{FileDialogOptions, Player};
 use rune::{FileHandle, MediaSource, MediaStream, PlayerState, TextEdit, Tx};
-use std::{io::Read, time::{Duration, SystemTime}};
+use std::{
+    io::Read,
+    time::{Duration, SystemTime},
+};
 use voidwave_core::history::{HistoryEntry, HistoryLog};
 use voidwave_core::job::{Answer, Pending, take, worker};
 use voidwave_core::playback::{EndedAction, Playback, PlaybackError, Transport};
@@ -347,7 +350,10 @@ fn ended_completed(s: &mut State) -> bool {
     if !s.playback.track_ended(s.playback.generation()) {
         return false;
     }
-    match s.playback.ended_action(s.queue.has_next(), !s.queue.is_empty()) {
+    match s
+        .playback
+        .ended_action(s.queue.has_next(), !s.queue.is_empty())
+    {
         EndedAction::Restart => s.toggle_playback(),
         EndedAction::Advance => s.play_next(),
         EndedAction::Wrap => s.play(0),
@@ -674,7 +680,10 @@ mod tests {
             s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
         }
         assert_eq!(s.history.len(), 1);
-        assert_eq!(s.history.entries()[0].track_source_id.as_deref(), Some("abc-123_AAA"));
+        assert_eq!(
+            s.history.entries()[0].track_source_id.as_deref(),
+            Some("abc-123_AAA")
+        );
         assert_eq!(s.history.entries()[0].title, "A");
         assert_eq!(s.history.entries()[0].artist, "B");
         assert!(s.history.entries()[0].played_at >= before);

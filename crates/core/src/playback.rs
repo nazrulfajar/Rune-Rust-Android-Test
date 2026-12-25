@@ -921,10 +921,7 @@ mod tests {
         for mode in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
             let (mut playback, generation) = playing(Some(secs(60)));
             playback.set_repeat_mode(mode);
-            assert_eq!(
-                playback.state(),
-                PlaybackState::Playing { generation }
-            );
+            assert_eq!(playback.state(), PlaybackState::Playing { generation });
             for has_next in [false, true] {
                 for has_any in [false, true] {
                     assert_eq!(playback.ended_action(has_next, has_any), EndedAction::Stay);
