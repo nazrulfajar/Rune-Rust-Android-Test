@@ -1,0 +1,10 @@
+[package]
+name = "voidwave-storage"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde_json = "1"
+voidwave-core = { path = "../core" }
+voidwave-sources = { path = "../sources" }

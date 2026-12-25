@@ -2208,6 +2208,7 @@ dependencies = [
  "url",
  "voidwave-core",
  "voidwave-sources",
+ "voidwave-storage",
 ]
 
 [[package]]
@@ -2224,6 +2225,15 @@ dependencies = [
  "ureq",
  "url",
  "voidwave-core",
+]
+
+[[package]]
+name = "voidwave-storage"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "voidwave-core",
+ "voidwave-sources",
 ]
 
 [[package]]

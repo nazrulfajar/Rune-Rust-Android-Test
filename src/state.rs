@@ -14,6 +14,7 @@ use voidwave_core::job::{Answer, Pending, take, worker};
 use voidwave_core::playback::{EndedAction, Playback, PlaybackError, Transport};
 use voidwave_core::queue::Queue;
 use voidwave_sources::{Track, resolve, search};
+use voidwave_storage::{SessionSnapshot, StoredTrack};
 
 pub(crate) fn local(file: FileHandle) -> Answer<MediaSource> {
     if let Some(path) = file.path() {
@@ -307,6 +308,57 @@ impl State {
         self.pending_local = None;
         self.playback.begin_load();
         self.loading = Some(worker(move || resolve(t)));
+    }
+
+    /// Menangkap antrean, posisi, mode ulangan, dan riwayat saat ini.
+    pub(crate) fn snapshot(&self) -> SessionSnapshot {
+        let queue = self
+            .queue
+            .entries()
+            .iter()
+            .map(|t| StoredTrack {
+                source_id: t.source_id().to_owned(),
+                title: t.title.clone(),
+                artist: t.artist.clone(),
+            })
+            .collect();
+        SessionSnapshot::new(
+            queue,
+            self.queue.current_index(),
+            self.playback.position(),
+            self.playback.repeat_mode(),
+            self.history.entries(),
+        )
+    }
+
+    /// Memulihkan sesi tersimpan sebagai jeda tanpa membuat player.
+    ///
+    /// Slot loading dijatuhkan agar hasil Ok/Err lama tak pernah terkirim
+    /// ke sesi hasil restore; pagar generation di restore_paused/loaded
+    /// juga menjaga slot lain di masa depan. current_index di luar rentang
+    /// (snapshot konstruksi manual) jatuh ke indeks 0 lewat select yang
+    /// no-op (from_json sudah menormalisasi ke None).
+    pub(crate) fn restore_snapshot(&mut self, snapshot: &SessionSnapshot) -> bool {
+        self.history = snapshot.history_log();
+        self.playback.set_repeat_mode(snapshot.repeat_mode);
+        let tracks = snapshot.tracks();
+        if tracks.is_empty() {
+            return false;
+        }
+        self.queue.set_tracks(tracks);
+        if let Some(index) = snapshot.current_index {
+            self.queue.select(index);
+        }
+        self.player = None;
+        self.loading = None;
+        self.pending_local = None;
+        self.playback
+            .restore_paused(Duration::from_millis(snapshot.position_ms), None);
+        if let Some(track) = self.queue.current() {
+            self.title = track.title.clone();
+            self.detail = track.artist.clone();
+        }
+        true
     }
 }
 
@@ -745,5 +797,116 @@ mod tests {
         }
         assert!(rt.state.player.is_none());
         assert_eq!(rt.state.queue.current_index(), Some(0));
+    }
+
+    #[test]
+    fn snapshot_captures_session() {
+        let mut s = playing_state();
+        s.playback.set_repeat_mode(RepeatMode::One);
+        for step in 1..=30 {
+            s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        let snap = s.snapshot();
+        assert_eq!(snap.version, 1);
+        assert_eq!(snap.queue.len(), 2);
+        assert_eq!(snap.queue[0].source_id, "abc-123_AAA");
+        assert_eq!(snap.queue[1].source_id, "def-456_BBB");
+        assert_eq!(snap.current_index, Some(0));
+        assert_eq!(snap.position_ms, 30_000);
+        assert_eq!(snap.repeat_mode, RepeatMode::One);
+        assert_eq!(snap.history.len(), 1);
+        assert_eq!(
+            snap.history[0].track_source_id.as_deref(),
+            Some("abc-123_AAA")
+        );
+    }
+
+    #[test]
+    fn restore_round_trip() {
+        let mut s1 = playing_state();
+        s1.playback.set_repeat_mode(RepeatMode::One);
+        for step in 1..=30 {
+            s1.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        let snap = s1.snapshot();
+        let original = s1.history.entries()[0].clone();
+        let expected_played_at = {
+            let millis = original
+                .played_at
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .expect("played_at setelah epoch")
+                .as_millis();
+            let millis = u64::try_from(millis).expect("played_at muat di milidetik");
+            SystemTime::UNIX_EPOCH + Duration::from_millis(millis)
+        };
+        let mut s2 = State::default();
+        assert!(s2.restore_snapshot(&snap));
+        assert_eq!(s2.queue.len(), s1.queue.len());
+        assert_eq!(
+            s2.queue.entries()[0].source_id(),
+            s1.queue.entries()[0].source_id()
+        );
+        assert_eq!(s2.queue.entries()[0].title, s1.queue.entries()[0].title);
+        assert_eq!(s2.queue.entries()[0].artist, s1.queue.entries()[0].artist);
+        assert_eq!(
+            s2.queue.entries()[1].source_id(),
+            s1.queue.entries()[1].source_id()
+        );
+        assert_eq!(s2.queue.entries()[1].title, s1.queue.entries()[1].title);
+        assert_eq!(s2.queue.entries()[1].artist, s1.queue.entries()[1].artist);
+        assert_eq!(s2.queue.current_index(), Some(0));
+        assert_eq!(s2.title, "A");
+        assert_eq!(s2.detail, "B");
+        assert_eq!(s2.playback.state(), PlaybackState::Paused { generation: 1 });
+        assert_eq!(s2.playback.position(), Duration::from_secs(30));
+        assert_eq!(s2.playback.repeat_mode(), RepeatMode::One);
+        assert_eq!(s2.history.len(), 1);
+        let restored = &s2.history.entries()[0];
+        assert_eq!(restored.track_source_id, original.track_source_id);
+        assert_eq!(restored.title, original.title);
+        assert_eq!(restored.artist, original.artist);
+        assert_eq!(restored.played_at, expected_played_at);
+        assert!(s2.player.is_none());
+    }
+
+    #[test]
+    fn restore_empty_queue_keeps_history_and_repeat() {
+        let entry = HistoryEntry {
+            track_source_id: Some("abc-123_AAA".into()),
+            title: "Lama".into(),
+            artist: "Artis Lama".into(),
+            played_at: SystemTime::UNIX_EPOCH + Duration::from_secs(1),
+        };
+        let snap = SessionSnapshot::new(vec![], None, Duration::ZERO, RepeatMode::All, &[entry]);
+        let mut s = State::default();
+        assert!(!s.restore_snapshot(&snap));
+        assert_eq!(s.history.len(), 1);
+        assert_eq!(s.playback.repeat_mode(), RepeatMode::All);
+        assert_eq!(s.playback.state(), PlaybackState::Empty);
+    }
+
+    #[test]
+    fn restore_replaces_playing_session() {
+        let mut s = playing_state();
+        s.playback.set_repeat_mode(RepeatMode::One);
+        let snap = s.snapshot();
+        s.playback.set_repeat_mode(RepeatMode::Off);
+        assert!(s.restore_snapshot(&snap));
+        assert_eq!(s.playback.repeat_mode(), RepeatMode::One);
+        assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 2 });
+        assert!(s.player.is_none());
+    }
+
+    #[test]
+    fn restore_drops_inflight_loading_slot() {
+        let mut s = playing_state();
+        let snap = s.snapshot();
+        // Simulasi resolve yang sedang berjalan saat restore terjadi: Err
+        // yang tiba sesudah restore tak boleh menimpa sesi hasil restore.
+        s.loading = Some(worker(|| Err("Koneksi ke YouTube terputus. Coba lagi.")));
+        assert!(s.restore_snapshot(&snap));
+        assert!(s.loading.is_none());
+        assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 2 });
+        assert_eq!(s.detail, "B");
     }
 }
