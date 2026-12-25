@@ -48,7 +48,8 @@ Windows menjalankan pengujian Rust; Android memeriksa tanda tangan APK; macOS me
 - `src/ui/`: shell Rune (`mod.rs`), token tema, navigasi, layar, dan permukaan pemutar.
 - `crates/core/src/queue.rs`: model antrean murni (urutan, posisi aktif, batas 500).
 - `crates/core/src/job.rs`: pekerjaan latar (channel, worker, pengambilan hasil).
-- `crates/core/src/playback.rs`: domain putar murni (status enum, generation, seek, gerbang riwayat).
+- `crates/core/src/playback.rs`: domain putar murni (status enum, generation, seek, mode ulangan, gerbang riwayat).
+- `crates/core/src/history.rs`: log riwayat dengar murni (append-only, batas 10.000).
 - `crates/sources/src/lib.rs`: pencarian, pemilihan stream, serta pembacaan data audio per blok 256 KiB.
 - `src/windows.rs`: backend audio Rodio untuk Windows.
 - `src/emulator.rs`: pengamat probe WAV untuk smoke test emulator Android di CI.
