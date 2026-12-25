@@ -332,6 +332,12 @@ impl State {
     }
 
     /// Memulihkan sesi tersimpan sebagai jeda tanpa membuat player.
+    ///
+    /// Slot loading dijatuhkan agar hasil Ok/Err lama tak pernah terkirim
+    /// ke sesi hasil restore; pagar generation di restore_paused/loaded
+    /// juga menjaga slot lain di masa depan. current_index di luar rentang
+    /// (snapshot konstruksi manual) jatuh ke indeks 0 lewat select yang
+    /// no-op (from_json sudah menormalisasi ke None).
     pub(crate) fn restore_snapshot(&mut self, snapshot: &SessionSnapshot) -> bool {
         self.history = snapshot.history_log();
         self.playback.set_repeat_mode(snapshot.repeat_mode);
@@ -344,6 +350,7 @@ impl State {
             self.queue.select(index);
         }
         self.player = None;
+        self.loading = None;
         self.pending_local = None;
         self.playback.restore_paused(Duration::from_millis(snapshot.position_ms), None);
         if let Some(track) = self.queue.current() {
@@ -893,5 +900,18 @@ mod tests {
         assert_eq!(s.playback.repeat_mode(), RepeatMode::One);
         assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 2 });
         assert!(s.player.is_none());
+    }
+
+    #[test]
+    fn restore_drops_inflight_loading_slot() {
+        let mut s = playing_state();
+        let snap = s.snapshot();
+        // Simulasi resolve yang sedang berjalan saat restore terjadi: Err
+        // yang tiba sesudah restore tak boleh menimpa sesi hasil restore.
+        s.loading = Some(worker(|| Err("Koneksi ke YouTube terputus. Coba lagi.")));
+        assert!(s.restore_snapshot(&snap));
+        assert!(s.loading.is_none());
+        assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 2 });
+        assert_eq!(s.detail, "B");
     }
 }

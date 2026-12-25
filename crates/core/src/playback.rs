@@ -348,9 +348,11 @@ impl Playback {
     /// untuk sesi hasil restore ini.
     pub fn restore_paused(&mut self, position: Duration, duration: Option<Duration>) -> u64 {
         let generation = self.begin_load();
-        debug_assert!(self.loaded(generation, duration));
+        let loaded = self.loaded(generation, duration);
+        debug_assert!(loaded);
         self.seek_to(position);
-        debug_assert!(self.note_paused(generation));
+        let paused = self.note_paused(generation);
+        debug_assert!(paused);
         generation
     }
 
