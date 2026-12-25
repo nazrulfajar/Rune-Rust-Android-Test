@@ -92,6 +92,24 @@ pub enum Transport {
     None,
 }
 
+/// Mode ulangan putar; Off adalah perilaku default tanpa ulangan.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RepeatMode {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+/// Tindakan pemanggil saat lagu berakhir untuk mode ulangan saat ini.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndedAction {
+    Restart,
+    Advance,
+    Wrap,
+    Stay,
+}
+
 /// Keadaan putar satu lagu. Generation menolak hasil dan laporan lagu sebelumnya.
 #[derive(Default)]
 pub struct Playback {
@@ -100,6 +118,7 @@ pub struct Playback {
     duration: Option<Duration>,
     listened: Duration,
     history_recorded: bool,
+    repeat_mode: RepeatMode,
 }
 
 impl Playback {
@@ -159,6 +178,16 @@ impl Playback {
     /// Apakah gerbang riwayat generation ini sudah terpenuhi.
     pub fn history_recorded(&self) -> bool {
         self.history_recorded
+    }
+
+    /// Mode ulangan putar saat ini.
+    pub fn repeat_mode(&self) -> RepeatMode {
+        self.repeat_mode
+    }
+
+    /// Mengatur mode ulangan putar.
+    pub fn set_repeat_mode(&mut self, mode: RepeatMode) {
+        self.repeat_mode = mode;
     }
 
     /// Memulai pemuatan baru dan mengembalikan generation-nya.
@@ -329,6 +358,34 @@ impl Playback {
         true
     }
 
+    /// Keputusan tindakan saat lagu berakhir berdasarkan mode ulangan.
+    ///
+    /// Hanya berlaku dari status Ended; status lain selalu Stay.
+    pub fn ended_action(&self, has_next: bool, has_any: bool) -> EndedAction {
+        if !matches!(self.state, PlaybackState::Ended { .. }) {
+            return EndedAction::Stay;
+        }
+        match self.repeat_mode {
+            RepeatMode::One => EndedAction::Restart,
+            RepeatMode::All => {
+                if has_next {
+                    EndedAction::Advance
+                } else if has_any {
+                    EndedAction::Wrap
+                } else {
+                    EndedAction::Stay
+                }
+            }
+            RepeatMode::Off => {
+                if has_next {
+                    EndedAction::Advance
+                } else {
+                    EndedAction::Stay
+                }
+            }
+        }
+    }
+
     /// Menyinkronkan posisi dari backend. Mengembalikan true tepat pada
     /// panggilan yang memenuhi gerbang riwayat untuk generation ini.
     pub fn sync_progress(
@@ -377,6 +434,13 @@ mod tests {
         let (mut playback, generation) = ready(duration);
         assert_eq!(playback.toggle(), Transport::Play);
         (playback, generation)
+    }
+
+    fn ended_with_mode(mode: RepeatMode) -> Playback {
+        let (mut playback, generation) = playing(Some(secs(60)));
+        playback.set_repeat_mode(mode);
+        assert!(playback.track_ended(generation));
+        playback
     }
 
     #[test]
@@ -816,5 +880,78 @@ mod tests {
         assert!(!playback.history_recorded());
         assert!(!playback.sync_progress(0, secs(50), None));
         assert_eq!(playback.position(), secs(1));
+    }
+
+    #[test]
+    fn repeat_mode_defaults_to_off_and_setter_updates_getter() {
+        let mut playback = Playback::default();
+        assert_eq!(playback.repeat_mode(), RepeatMode::Off);
+        assert_eq!(RepeatMode::default(), RepeatMode::Off);
+
+        playback.set_repeat_mode(RepeatMode::All);
+        assert_eq!(playback.repeat_mode(), RepeatMode::All);
+        playback.set_repeat_mode(RepeatMode::One);
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+        playback.set_repeat_mode(RepeatMode::Off);
+        assert_eq!(playback.repeat_mode(), RepeatMode::Off);
+    }
+
+    #[test]
+    fn repeat_mode_survives_begin_load_loaded_and_toggle() {
+        let mut playback = Playback::default();
+        playback.set_repeat_mode(RepeatMode::One);
+
+        let generation = playback.begin_load();
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+        assert!(playback.loaded(generation, Some(secs(60))));
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+        assert_eq!(playback.toggle(), Transport::Play);
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+
+        let next = playback.begin_load();
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+        assert!(playback.loaded(next, Some(secs(60))));
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+        assert_eq!(playback.toggle(), Transport::Play);
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+    }
+
+    #[test]
+    fn ended_action_is_stay_when_not_ended_for_every_mode() {
+        for mode in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
+            let (mut playback, generation) = playing(Some(secs(60)));
+            playback.set_repeat_mode(mode);
+            assert_eq!(playback.state(), PlaybackState::Playing { generation });
+            for has_next in [false, true] {
+                for has_any in [false, true] {
+                    assert_eq!(playback.ended_action(has_next, has_any), EndedAction::Stay);
+                }
+            }
+        }
+
+        let mut empty = Playback::default();
+        empty.set_repeat_mode(RepeatMode::One);
+        assert_eq!(empty.ended_action(true, true), EndedAction::Stay);
+    }
+
+    #[test]
+    fn ended_action_follows_the_full_matrix_when_ended() {
+        let off = ended_with_mode(RepeatMode::Off);
+        assert_eq!(off.ended_action(true, true), EndedAction::Advance);
+        assert_eq!(off.ended_action(true, false), EndedAction::Advance);
+        assert_eq!(off.ended_action(false, true), EndedAction::Stay);
+        assert_eq!(off.ended_action(false, false), EndedAction::Stay);
+
+        let all = ended_with_mode(RepeatMode::All);
+        assert_eq!(all.ended_action(true, true), EndedAction::Advance);
+        assert_eq!(all.ended_action(true, false), EndedAction::Advance);
+        assert_eq!(all.ended_action(false, true), EndedAction::Wrap);
+        assert_eq!(all.ended_action(false, false), EndedAction::Stay);
+
+        let one = ended_with_mode(RepeatMode::One);
+        assert_eq!(one.ended_action(true, true), EndedAction::Restart);
+        assert_eq!(one.ended_action(true, false), EndedAction::Restart);
+        assert_eq!(one.ended_action(false, true), EndedAction::Restart);
+        assert_eq!(one.ended_action(false, false), EndedAction::Restart);
     }
 }

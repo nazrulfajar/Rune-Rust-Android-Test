@@ -5,9 +5,13 @@ use crate::windows::Player;
 #[cfg(not(windows))]
 use rune::{FileDialogOptions, Player};
 use rune::{FileHandle, MediaSource, MediaStream, PlayerState, TextEdit, Tx};
-use std::{io::Read, time::Duration};
+use std::{
+    io::Read,
+    time::{Duration, SystemTime},
+};
+use voidwave_core::history::{HistoryEntry, HistoryLog};
 use voidwave_core::job::{Answer, Pending, take, worker};
-use voidwave_core::playback::{Playback, PlaybackError, Transport};
+use voidwave_core::playback::{EndedAction, Playback, PlaybackError, Transport};
 use voidwave_core::queue::Queue;
 use voidwave_sources::{Track, resolve, search};
 
@@ -91,6 +95,7 @@ pub(crate) struct State {
     pub(crate) detail: String,
     pub(crate) queue: Queue<Track>,
     pub(crate) playback: Playback,
+    pub(crate) history: HistoryLog,
     pub(crate) pending_local: Option<String>,
     pub(crate) route: Route,
     pub(crate) back_stack: Vec<Route>,
@@ -149,6 +154,35 @@ impl State {
         self.play(index);
     }
 
+    fn sync_playback_progress(
+        &mut self,
+        generation: u64,
+        position: Duration,
+        duration: Option<Duration>,
+    ) {
+        if self.playback.sync_progress(generation, position, duration) {
+            self.record_history();
+        }
+    }
+
+    fn record_history(&mut self) {
+        let entry = match self.queue.current() {
+            Some(t) => HistoryEntry {
+                track_source_id: Some(t.source_id().to_owned()),
+                title: t.title.clone(),
+                artist: t.artist.clone(),
+                played_at: SystemTime::now(),
+            },
+            None => HistoryEntry {
+                track_source_id: None,
+                title: self.title.clone(),
+                artist: self.detail.clone(),
+                played_at: SystemTime::now(),
+            },
+        };
+        self.history.record(entry);
+    }
+
     /// Memindahkan posisi putar ke fraksi 0..1 dari durasi yang diketahui.
     pub(crate) fn seek_to_fraction(&mut self, fraction: f32) {
         let Some(p) = &self.player else {
@@ -160,7 +194,7 @@ impl State {
         };
         let duration = duration.and_then(valid_duration);
         let generation = self.playback.generation();
-        self.playback.sync_progress(generation, position, duration);
+        self.sync_playback_progress(generation, position, duration);
         if let Some(target) = self.playback.seek_fraction(fraction)
             && let Some(p) = &self.player
         {
@@ -179,7 +213,7 @@ impl State {
         };
         let duration = duration.and_then(valid_duration);
         let generation = self.playback.generation();
-        self.playback.sync_progress(generation, position, duration);
+        self.sync_playback_progress(generation, position, duration);
         if let Some(target) = self.playback.seek_by((seconds * 1000.0) as i64)
             && let Some(p) = &self.player
         {
@@ -311,6 +345,23 @@ fn loading_completed(s: &mut State, result: Answer<MediaSource>) {
     }
 }
 
+/// Menerapkan akhir lagu sesuai mode ulangan; benar bila akhir ditutup.
+fn ended_completed(s: &mut State) -> bool {
+    if !s.playback.track_ended(s.playback.generation()) {
+        return false;
+    }
+    match s
+        .playback
+        .ended_action(s.queue.has_next(), !s.queue.is_empty())
+    {
+        EndedAction::Restart => s.toggle_playback(),
+        EndedAction::Advance => s.play_next(),
+        EndedAction::Wrap => s.play(0),
+        EndedAction::Stay => {}
+    }
+    true
+}
+
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     #[cfg(windows)]
@@ -346,7 +397,7 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
                 s.playback.note_playing(generation);
                 if let Some(position) = valid_duration(time) {
                     let duration = duration.and_then(valid_duration);
-                    s.playback.sync_progress(generation, position, duration);
+                    s.sync_playback_progress(generation, position, duration);
                 }
                 tx.wake_after(Duration::from_millis(250));
                 changed = true;
@@ -359,8 +410,7 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
                 s.playback.note_paused(generation);
             }
             PlayerState::Ended => {
-                if s.playback.track_ended(generation) {
-                    s.play_next();
+                if ended_completed(s) {
                     changed = true;
                 }
             }
@@ -391,7 +441,7 @@ fn valid_duration(seconds: f64) -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use voidwave_core::playback::PlaybackState;
+    use voidwave_core::playback::{PlaybackState, RepeatMode};
 
     #[test]
     fn route_history_returns_to_the_previous_screen() {
@@ -590,6 +640,74 @@ mod tests {
         assert!(s.pending_local.is_none());
         s.toggle_playback();
         assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 1 });
+    }
+
+    #[test]
+    fn repeat_one_restarts_in_place() {
+        let mut s = playing_state();
+        s.playback.set_repeat_mode(RepeatMode::One);
+        assert!(ended_completed(&mut s));
+        assert_eq!(s.playback.state(), PlaybackState::Playing { generation: 1 });
+        assert!(s.loading.is_none());
+        assert_eq!(s.queue.current_index(), Some(0));
+    }
+
+    #[test]
+    fn repeat_all_empty_queue_stays_ended() {
+        let mut s = playing_state();
+        s.playback.set_repeat_mode(RepeatMode::All);
+        s.queue.clear();
+        assert!(ended_completed(&mut s));
+        assert_eq!(s.playback.state(), PlaybackState::Ended { generation: 1 });
+        assert!(s.loading.is_none());
+    }
+
+    #[test]
+    fn repeat_off_at_end_stays_ended() {
+        let mut s = playing_state();
+        assert_eq!(s.playback.repeat_mode(), RepeatMode::Off);
+        s.queue.select(1);
+        assert!(ended_completed(&mut s));
+        assert_eq!(s.playback.state(), PlaybackState::Ended { generation: 1 });
+        assert!(s.loading.is_none());
+    }
+
+    #[test]
+    fn history_recorded_at_gate() {
+        let mut s = playing_state();
+        let before = SystemTime::now();
+        for step in 1..=30 {
+            s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        assert_eq!(s.history.len(), 1);
+        assert_eq!(
+            s.history.entries()[0].track_source_id.as_deref(),
+            Some("abc-123_AAA")
+        );
+        assert_eq!(s.history.entries()[0].title, "A");
+        assert_eq!(s.history.entries()[0].artist, "B");
+        assert!(s.history.entries()[0].played_at >= before);
+        assert!(s.history.entries()[0].played_at <= SystemTime::now());
+        for step in 31..=35 {
+            s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        assert_eq!(s.history.len(), 1);
+    }
+
+    #[test]
+    fn history_local_fallback() {
+        let mut s = playing_state();
+        s.queue.clear();
+        s.title = "lagu.wav".into();
+        s.detail = "File lokal".into();
+        for step in 1..=30 {
+            s.sync_playback_progress(1, Duration::from_secs(step), None);
+        }
+        assert_eq!(s.history.len(), 1);
+        let entry = &s.history.entries()[0];
+        assert_eq!(entry.track_source_id, None);
+        assert_eq!(entry.title, "lagu.wav");
+        assert_eq!(entry.artist, "File lokal");
     }
 
     #[test]
