@@ -669,8 +669,6 @@ mod tests {
     #[test]
     fn history_recorded_at_gate() {
         let mut s = playing_state();
-        s.title = "A".into();
-        s.detail = "B".into();
         let before = SystemTime::now();
         for step in 1..=30 {
             s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
