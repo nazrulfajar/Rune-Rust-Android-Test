@@ -99,7 +99,10 @@ impl SessionSnapshot {
         let mut queue_values = Vec::with_capacity(self.queue.len());
         for track in &self.queue {
             let mut item = Map::new();
-            item.insert("source_id".to_string(), Value::from(track.source_id.clone()));
+            item.insert(
+                "source_id".to_string(),
+                Value::from(track.source_id.clone()),
+            );
             item.insert("title".to_string(), Value::from(track.title.clone()));
             item.insert("artist".to_string(), Value::from(track.artist.clone()));
             queue_values.push(Value::Object(item));
@@ -129,20 +132,21 @@ impl SessionSnapshot {
         root.insert("queue".to_string(), Value::Array(queue_values));
         root.insert("current_index".to_string(), current_index);
         root.insert("position_ms".to_string(), Value::from(self.position_ms));
-        root.insert("repeat_mode".to_string(), Value::from(repeat_mode_name(self.repeat_mode)));
+        root.insert(
+            "repeat_mode".to_string(),
+            Value::from(repeat_mode_name(self.repeat_mode)),
+        );
         root.insert("history".to_string(), Value::Array(history_values));
         let object = Value::Object(root);
-        serde_json::to_string(&object).map_err(|error| {
-            invalid(format!("Serialisasi snapshot gagal: {error}"))
-        })
+        serde_json::to_string(&object)
+            .map_err(|error| invalid(format!("Serialisasi snapshot gagal: {error}")))
     }
 
     /// Membaca snapshot JSON versi 1 dan menormalisasi caps antrean dan
     /// riwayat; field tak dikenal diabaikan.
     pub fn from_json(text: &str) -> Result<Self, StorageError> {
-        let value: Value = serde_json::from_str(text).map_err(|error| {
-            invalid(format!("JSON snapshot tidak valid: {error}"))
-        })?;
+        let value: Value = serde_json::from_str(text)
+            .map_err(|error| invalid(format!("JSON snapshot tidak valid: {error}")))?;
         let object = required_object(&value, "Snapshot")?;
         let version_raw = required_u64(object, "version", "pada snapshot")?;
         if version_raw == 0 {
@@ -167,7 +171,11 @@ impl SessionSnapshot {
             }
             let title = required_string(item_object, "title", &subject)?;
             let artist = required_string(item_object, "artist", &subject)?;
-            queue.push(StoredTrack { source_id, title, artist });
+            queue.push(StoredTrack {
+                source_id,
+                title,
+                artist,
+            });
         }
 
         let mut current_index = match object.get("current_index") {
@@ -205,9 +213,8 @@ impl SessionSnapshot {
                 Value::Null => None,
                 Value::String(text) => Some(text.clone()),
                 _ => {
-                    let message = format!(
-                        "Field track_source_id {subject} wajib string atau null."
-                    );
+                    let message =
+                        format!("Field track_source_id {subject} wajib string atau null.");
                     return Err(invalid(message));
                 }
             };
@@ -216,12 +223,16 @@ impl SessionSnapshot {
             let played_at_ms = required_u64(item_object, "played_at_ms", &subject)?;
             let converted = UNIX_EPOCH.checked_add(Duration::from_millis(played_at_ms));
             if converted.is_none() {
-                let message = format!(
-                    "Field played_at_ms {subject} tidak dapat dikonversi ke waktu sistem."
-                );
+                let message =
+                    format!("Field played_at_ms {subject} tidak dapat dikonversi ke waktu sistem.");
                 return Err(invalid(message));
             }
-            history.push(StoredHistoryEntry { track_source_id, title, artist, played_at_ms });
+            history.push(StoredHistoryEntry {
+                track_source_id,
+                title,
+                artist,
+                played_at_ms,
+            });
         }
 
         if queue.len() > MAX_QUEUE_ENTRIES {
@@ -254,7 +265,11 @@ impl SessionSnapshot {
         self.queue
             .iter()
             .map(|track| {
-                Track::new(track.title.clone(), track.artist.clone(), track.source_id.clone())
+                Track::new(
+                    track.title.clone(),
+                    track.artist.clone(),
+                    track.source_id.clone(),
+                )
             })
             .collect()
     }
@@ -337,7 +352,9 @@ fn required_array<'a>(
 ) -> Result<&'a [Value], StorageError> {
     match object.get(field).and_then(Value::as_array) {
         Some(values) => Ok(values),
-        None => Err(invalid(format!("Field {field} {subject} wajib berupa array."))),
+        None => Err(invalid(format!(
+            "Field {field} {subject} wajib berupa array."
+        ))),
     }
 }
 
@@ -348,7 +365,9 @@ fn required_string(
 ) -> Result<String, StorageError> {
     match object.get(field).and_then(Value::as_str) {
         Some(value) => Ok(value.to_string()),
-        None => Err(invalid(format!("Field {field} {subject} wajib berupa string."))),
+        None => Err(invalid(format!(
+            "Field {field} {subject} wajib berupa string."
+        ))),
     }
 }
 
@@ -359,7 +378,9 @@ fn required_u64(
 ) -> Result<u64, StorageError> {
     match object.get(field).and_then(Value::as_u64) {
         Some(value) => Ok(value),
-        None => Err(invalid(format!("Field {field} {subject} wajib berupa bilangan bulat."))),
+        None => Err(invalid(format!(
+            "Field {field} {subject} wajib berupa bilangan bulat."
+        ))),
     }
 }
 

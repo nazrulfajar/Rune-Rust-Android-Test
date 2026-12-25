@@ -352,7 +352,8 @@ impl State {
         self.player = None;
         self.loading = None;
         self.pending_local = None;
-        self.playback.restore_paused(Duration::from_millis(snapshot.position_ms), None);
+        self.playback
+            .restore_paused(Duration::from_millis(snapshot.position_ms), None);
         if let Some(track) = self.queue.current() {
             self.title = track.title.clone();
             self.detail = track.artist.clone();
@@ -876,13 +877,7 @@ mod tests {
             artist: "Artis Lama".into(),
             played_at: SystemTime::UNIX_EPOCH + Duration::from_secs(1),
         };
-        let snap = SessionSnapshot::new(
-            vec![],
-            None,
-            Duration::ZERO,
-            RepeatMode::All,
-            &[entry],
-        );
+        let snap = SessionSnapshot::new(vec![], None, Duration::ZERO, RepeatMode::All, &[entry]);
         let mut s = State::default();
         assert!(!s.restore_snapshot(&snap));
         assert_eq!(s.history.len(), 1);
