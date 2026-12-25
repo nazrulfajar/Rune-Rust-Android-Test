@@ -51,6 +51,7 @@ Windows menjalankan pengujian Rust; Android memeriksa tanda tangan APK; macOS me
 - `crates/core/src/playback.rs`: domain putar murni (status enum, generation, seek, mode ulangan, gerbang riwayat).
 - `crates/core/src/history.rs`: log riwayat dengar murni (append-only, batas 10.000).
 - `crates/sources/src/lib.rs`: pencarian, pemilihan stream, serta pembacaan data audio per blok 256 KiB.
+- `crates/storage/src/lib.rs`: snapshot sesi JSON versi 1 (antrean, posisi, mode ulangan, riwayat).
 - `src/windows.rs`: backend audio Rodio untuk Windows.
 - `src/emulator.rs`: pengamat probe WAV untuk smoke test emulator Android di CI.
 - `src/main.rs`: titik masuk desktop dan iOS. Android memakai `rune::android_main!` dan `AndroidManifest.xml`.

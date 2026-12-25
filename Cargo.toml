@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/core", "crates/sources"]
-default-members = [".", "crates/core", "crates/sources"]
+members = ["crates/core", "crates/sources", "crates/storage"]
+default-members = [".", "crates/core", "crates/sources", "crates/storage"]
 resolver = "3"
 
 [package]
@@ -17,6 +17,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "c84865e21173d77a2cbe6
 url = "2"
 voidwave-core = { path = "crates/core" }
 voidwave-sources = { path = "crates/sources" }
+voidwave-storage = { path = "crates/storage" }
 
 [target.'cfg(windows)'.dependencies]
 rodio = { version = "0.21.1", default-features = false, features = ["playback", "mp4", "mp3", "wav"] }
