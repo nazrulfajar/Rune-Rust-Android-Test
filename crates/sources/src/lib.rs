@@ -73,11 +73,8 @@ pub fn search(query: &str) -> Answer<Vec<Track>> {
         .map_err(|_| SEARCH_ERROR)?;
     let mut tracks = Vec::new();
     collect(&data["contents"], &mut tracks);
-    if tracks.is_empty() {
-        Err("Lagu tidak ditemukan. Coba kata lain.")
-    } else {
-        Ok(tracks)
-    }
+    // Koleksi kosong adalah hasil sah (Ok kosong), bukan galat pencarian.
+    Ok(tracks)
 }
 
 fn track(v: &Value) -> Option<Track> {
