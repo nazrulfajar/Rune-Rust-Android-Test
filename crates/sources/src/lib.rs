@@ -35,6 +35,11 @@ impl Track {
         }
     }
 
+    /// Id sumber track ini.
+    pub fn source_id(&self) -> &str {
+        &self.id
+    }
+
     /// Halaman resmi YouTube Music untuk track ini.
     pub fn link(&self) -> String {
         format!("https://music.youtube.com/watch?v={}", self.id)
@@ -337,6 +342,7 @@ mod tests {
             artist: "B".into(),
             id: "abc-123_AAA".into(),
         };
+        assert_eq!(t.source_id(), "abc-123_AAA");
         assert_eq!(t.link(), "https://music.youtube.com/watch?v=abc-123_AAA");
     }
 
