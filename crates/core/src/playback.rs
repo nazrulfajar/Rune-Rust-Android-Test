@@ -340,6 +340,20 @@ impl Playback {
         true
     }
 
+    /// Memulihkan jeda pada posisi tersimpan tanpa backend pemutar.
+    ///
+    /// Generation baru memagari hasil kerja lama; repeat_mode tidak disentuh
+    /// karena diatur terpisah oleh pemanggil. Posisi dibatasi duration bila
+    /// ada lewat seek_to, dan begin_load mereset listened/history_recorded
+    /// untuk sesi hasil restore ini.
+    pub fn restore_paused(&mut self, position: Duration, duration: Option<Duration>) -> u64 {
+        let generation = self.begin_load();
+        debug_assert!(self.loaded(generation, duration));
+        self.seek_to(position);
+        debug_assert!(self.note_paused(generation));
+        generation
+    }
+
     /// Mencatat lagu berakhir, tepat sekali untuk generation yang sama.
     pub fn track_ended(&mut self, generation: u64) -> bool {
         let current = match self.state {
@@ -953,5 +967,42 @@ mod tests {
         assert_eq!(one.ended_action(true, false), EndedAction::Restart);
         assert_eq!(one.ended_action(false, true), EndedAction::Restart);
         assert_eq!(one.ended_action(false, false), EndedAction::Restart);
+    }
+
+    #[test]
+    fn restore_paused_from_empty_pauses_at_clamped_position() {
+        let mut playback = Playback::default();
+        let generation = playback.restore_paused(secs(90), Some(secs(60)));
+        assert_eq!(generation, 1);
+        assert_eq!(playback.state(), PlaybackState::Paused { generation: 1 });
+        assert_eq!(playback.position(), secs(60));
+        assert_eq!(playback.duration(), Some(secs(60)));
+    }
+
+    #[test]
+    fn restore_paused_preserves_repeat_mode() {
+        let mut playback = Playback::default();
+        playback.set_repeat_mode(RepeatMode::One);
+        let generation = playback.restore_paused(secs(10), Some(secs(60)));
+        assert_eq!(playback.state(), PlaybackState::Paused { generation });
+        assert_eq!(playback.repeat_mode(), RepeatMode::One);
+        assert_eq!(playback.position(), secs(10));
+        assert_eq!(playback.duration(), Some(secs(60)));
+    }
+
+    #[test]
+    fn second_restore_paused_rejects_stale_sync_progress() {
+        let mut playback = Playback::default();
+        let first = playback.restore_paused(secs(10), Some(secs(60)));
+        let second = playback.restore_paused(secs(20), Some(secs(60)));
+        assert_eq!(first, 1);
+        assert_eq!(second, 2);
+        assert_eq!(playback.state(), PlaybackState::Paused { generation: 2 });
+        assert_eq!(playback.position(), secs(20));
+
+        assert!(!playback.sync_progress(first, secs(30), Some(secs(120))));
+        assert_eq!(playback.position(), secs(20));
+        assert_eq!(playback.duration(), Some(secs(60)));
+        assert_eq!(playback.state(), PlaybackState::Paused { generation: 2 });
     }
 }
