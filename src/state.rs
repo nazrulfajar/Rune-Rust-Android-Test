@@ -322,6 +322,20 @@ impl State {
         }
     }
 
+    /// Mengacak atau mengembalikan urutan antrean menurut flag yang diberikan.
+    ///
+    /// Seed berasal dari pemanggil: UI masa depan memakai waktu saat
+    /// toggle, sedangkan tes memakai seed tetap. Snapshot v1 menangkap
+    /// order fisik apa adanya dan flag shuffle tidak terpersist di v1.
+    pub(crate) fn set_shuffle(&mut self, enabled: bool, seed: u64) {
+        if enabled {
+            self.queue.shuffle(seed);
+        } else {
+            self.queue.unshuffle();
+        }
+        self.snapshot_dirty = true;
+    }
+
     pub(crate) fn play(&mut self, index: usize) {
         if self.queue.select(index).is_none() {
             return;
@@ -786,6 +800,44 @@ mod tests {
         assert!(s.playback.loaded(generation, Some(Duration::from_secs(60))));
         assert!(s.playback.note_playing(generation));
         s
+    }
+
+    #[test]
+    fn shuffle_keeps_current_occurrence_and_player() {
+        let mut s = playing_state();
+        s.queue.select(1);
+        let occurrence = s.queue.current_occurrence();
+        s.set_shuffle(true, 42);
+        assert_eq!(s.queue.current_index(), Some(0));
+        assert_eq!(s.queue.current_occurrence(), occurrence);
+        assert_eq!(s.queue.entries()[0].title, "C");
+        assert!(s.player.is_some());
+        assert!(s.loading.is_none());
+        assert_eq!(s.playback.state(), PlaybackState::Playing { generation: 1 });
+        assert!(s.snapshot_dirty);
+    }
+
+    #[test]
+    fn unshuffle_restores_order_and_current() {
+        let mut s = playing_state();
+        s.queue.select(1);
+        let occurrence = s.queue.current_occurrence();
+        s.set_shuffle(true, 42);
+        s.set_shuffle(false, 0);
+        let titles: Vec<&str> = s.queue.entries().iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["A", "C"]);
+        assert_eq!(s.queue.current_index(), Some(1));
+        assert_eq!(s.queue.current_occurrence(), occurrence);
+    }
+
+    #[test]
+    fn snapshot_captures_shuffled_order() {
+        let mut s = playing_state();
+        s.queue.select(1);
+        s.set_shuffle(true, 42);
+        let snap = s.snapshot();
+        assert_eq!(snap.queue[0].source_id, "def-456_BBB");
+        assert_eq!(snap.current_index, Some(0));
     }
 
     #[test]
