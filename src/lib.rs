@@ -19,7 +19,7 @@ pub fn start() {
     #[cfg(voidwave_emulator)]
     let init = emulator::init;
     #[cfg(not(voidwave_emulator))]
-    let init = state::State::default;
+    let init = state::init;
     rune::run(AppSpec {
         poll: Some(state::poll),
         ..AppSpec::new("Voidwave", WINDOW, init, ui::view)

@@ -7,13 +7,16 @@ use rune::{FileDialogOptions, Player};
 use rune::{FileHandle, MediaSource, MediaStream, PlayerState, TextEdit, Tx};
 use std::{
     io::Read,
+    path::PathBuf,
     time::{Duration, SystemTime},
 };
 use voidwave_core::history::{HistoryEntry, HistoryLog};
 use voidwave_core::job::{Answer, Pending, take, worker};
-use voidwave_core::playback::{EndedAction, Playback, PlaybackError, Transport};
+use voidwave_core::playback::{EndedAction, Playback, PlaybackError, PlaybackState, Transport};
 use voidwave_core::queue::Queue;
 use voidwave_sources::{Track, resolve, search};
+#[cfg(not(voidwave_emulator))]
+use voidwave_storage::StorageError;
 use voidwave_storage::{SessionSnapshot, StoredTrack};
 
 pub(crate) fn local(file: FileHandle) -> Answer<MediaSource> {
@@ -101,6 +104,10 @@ pub(crate) struct State {
     pub(crate) route: Route,
     pub(crate) back_stack: Vec<Route>,
     pub(crate) queue_open: bool,
+    pub(crate) snapshot_dirty: bool,
+    pub(crate) saving: Option<Pending<()>>,
+    pub(crate) save_blocked: bool,
+    pub(crate) pending_restore_position: Option<(usize, Duration)>,
 }
 
 impl State {
@@ -151,6 +158,7 @@ impl State {
 
     /// Menyalin hasil ke antrean sesi dan memutar pilihan.
     pub(crate) fn select_result(&mut self, index: usize) {
+        self.pending_restore_position = None;
         self.queue.set_tracks(self.results.clone());
         self.play(index);
     }
@@ -182,6 +190,7 @@ impl State {
             },
         };
         self.history.record(entry);
+        self.snapshot_dirty = true;
     }
 
     /// Memindahkan posisi putar ke fraksi 0..1 dari durasi yang diketahui.
@@ -200,6 +209,7 @@ impl State {
             && let Some(p) = &self.player
         {
             p.seek(target.as_secs_f64());
+            self.snapshot_dirty = true;
         }
     }
 
@@ -219,15 +229,30 @@ impl State {
             && let Some(p) = &self.player
         {
             p.seek(target.as_secs_f64());
+            self.snapshot_dirty = true;
         }
     }
 
     /// Memutar atau menjeda; lagu yang selesai dimulai dari awal.
     pub(crate) fn toggle_playback(&mut self) {
         if self.player.is_none() {
+            let resume_index = match (self.playback.state(), self.pending_restore_position) {
+                (PlaybackState::Paused { .. }, Some((i, _pos)))
+                    if self.queue.current_index() == Some(i) =>
+                {
+                    Some(i)
+                }
+                _ => None,
+            };
+            if let Some(i) = resume_index {
+                self.play(i);
+            }
             return;
         }
         let transport = self.playback.toggle();
+        if transport != Transport::None {
+            self.snapshot_dirty = true;
+        }
         if let Some(p) = &self.player {
             match transport {
                 Transport::Play => p.play(),
@@ -269,6 +294,8 @@ impl State {
             self.title = url.host_str().unwrap_or("Streaming").to_string();
             self.detail = "Audio HTTPS".into();
             self.pending_local = None;
+            self.pending_restore_position = None;
+            self.snapshot_dirty = true;
             self.playback.begin_load();
             self.loading = Some(worker(move || Ok(MediaSource::Url(url.into()))));
             return;
@@ -304,6 +331,10 @@ impl State {
         };
         self.title = t.title.clone();
         self.detail = t.artist.clone();
+        self.snapshot_dirty = true;
+        if matches!(self.pending_restore_position, Some((i, _)) if i != index) {
+            self.pending_restore_position = None;
+        }
         self.player = None;
         self.pending_local = None;
         self.playback.begin_load();
@@ -322,10 +353,14 @@ impl State {
                 artist: t.artist.clone(),
             })
             .collect();
+        let position = match self.pending_restore_position {
+            Some((i, pos)) if self.queue.current_index() == Some(i) => pos,
+            _ => self.playback.position(),
+        };
         SessionSnapshot::new(
             queue,
             self.queue.current_index(),
-            self.playback.position(),
+            position,
             self.playback.repeat_mode(),
             self.history.entries(),
         )
@@ -339,10 +374,12 @@ impl State {
     /// (snapshot konstruksi manual) jatuh ke indeks 0 lewat select yang
     /// no-op (from_json sudah menormalisasi ke None).
     pub(crate) fn restore_snapshot(&mut self, snapshot: &SessionSnapshot) -> bool {
+        self.snapshot_dirty = false;
         self.history = snapshot.history_log();
         self.playback.set_repeat_mode(snapshot.repeat_mode);
         let tracks = snapshot.tracks();
         if tracks.is_empty() {
+            self.pending_restore_position = None;
             return false;
         }
         self.queue.set_tracks(tracks);
@@ -354,6 +391,9 @@ impl State {
         self.pending_local = None;
         self.playback
             .restore_paused(Duration::from_millis(snapshot.position_ms), None);
+        self.pending_restore_position = snapshot
+            .current_index
+            .map(|i| (i, Duration::from_millis(snapshot.position_ms)));
         if let Some(track) = self.queue.current() {
             self.title = track.title.clone();
             self.detail = track.artist.clone();
@@ -362,26 +402,78 @@ impl State {
     }
 }
 
+#[cfg(voidwave_emulator)]
+fn snapshot_path() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(voidwave_emulator))]
+fn snapshot_path() -> Option<PathBuf> {
+    voidwave_storage::default_snapshot_path()
+}
+
+#[cfg(not(voidwave_emulator))]
+pub(crate) fn init() -> State {
+    let mut s = State::default();
+    if let Some(path) = snapshot_path() {
+        match SessionSnapshot::load_from_path(&path) {
+            Ok(Some(snap)) => {
+                s.restore_snapshot(&snap);
+            }
+            Err(StorageError::UnsupportedVersion(_)) => {
+                s.save_blocked = true;
+            }
+            _ => {}
+        }
+    }
+    s
+}
+
 /// Menerapkan hasil pemuatan latar; impor lokal hanya commit setelah Ok dan
 /// tidak menyentuh generation/player lama selama masih menunggu.
 fn loading_completed(s: &mut State, result: Answer<MediaSource>) {
     match result {
         Ok(source) => {
-            let generation = if s.pending_local.is_some() {
+            let is_local = s.pending_local.is_some();
+            let generation = if is_local {
                 s.playback.begin_load()
             } else {
                 s.playback.generation()
             };
             if s.playback.loaded(generation, None) {
+                let resume_pos = if is_local {
+                    None
+                } else {
+                    match s.pending_restore_position {
+                        Some((i, pos)) if s.queue.current_index() == Some(i) => Some(pos),
+                        _ => None,
+                    }
+                };
                 if let Some(name) = s.pending_local.take() {
                     s.queue.clear();
                     s.title = name;
                     s.detail = "File lokal".into();
+                    s.pending_restore_position = None;
+                    s.snapshot_dirty = true;
+                    let p = Player::audio(source);
+                    p.play();
+                    s.player = Some(p);
+                    s.playback.note_playing(generation);
+                } else if let Some(pos) = resume_pos {
+                    s.pending_restore_position = None;
+                    let p = Player::audio(source);
+                    if let Some(t) = s.playback.seek_to(pos) {
+                        p.seek(t.as_secs_f64());
+                    }
+                    s.player = Some(p);
+                    s.playback.note_paused(generation);
+                    s.snapshot_dirty = true;
+                } else {
+                    let p = Player::audio(source);
+                    p.play();
+                    s.player = Some(p);
+                    s.playback.note_playing(generation);
                 }
-                let p = Player::audio(source);
-                p.play();
-                s.player = Some(p);
-                s.playback.note_playing(generation);
             }
             s.pending_local = None;
         }
@@ -402,6 +494,7 @@ fn ended_completed(s: &mut State) -> bool {
     if !s.playback.track_ended(s.playback.generation()) {
         return false;
     }
+    s.snapshot_dirty = true;
     match s
         .playback
         .ended_action(s.queue.has_next(), !s.queue.is_empty())
@@ -414,8 +507,34 @@ fn ended_completed(s: &mut State) -> bool {
     true
 }
 
+fn dispatch_save_to(s: &mut State, path: Option<PathBuf>) -> bool {
+    if !s.snapshot_dirty || s.saving.is_some() || s.save_blocked {
+        return false;
+    }
+    let Some(path) = path else {
+        return false;
+    };
+    let snap = s.snapshot();
+    s.snapshot_dirty = false;
+    if snap.is_empty() {
+        s.saving = Some(worker(move || {
+            voidwave_storage::SessionSnapshot::remove_from_path(&path).map_err(|_| "snapshot")
+        }));
+    } else {
+        s.saving = Some(worker(move || {
+            snap.save_to_path(&path).map_err(|_| "snapshot")
+        }));
+    }
+    true
+}
+
+fn dispatch_save(s: &mut State) -> bool {
+    dispatch_save_to(s, snapshot_path())
+}
+
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    let _ = take(&mut s.saving);
     #[cfg(windows)]
     if let Some(result) = take(&mut s.picking) {
         picked(s, result);
@@ -475,7 +594,10 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
             _ => {}
         }
     }
-    if s.searching.is_some() || s.loading.is_some() {
+    if s.searching.is_some() || s.loading.is_some() || s.saving.is_some() {
+        tx.wake_after(Duration::from_millis(100));
+    }
+    if dispatch_save(s) {
         tx.wake_after(Duration::from_millis(100));
     }
     changed
@@ -493,6 +615,7 @@ fn valid_duration(seconds: f64) -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use voidwave_core::playback::{PlaybackState, RepeatMode};
 
     #[test]
@@ -908,5 +1031,180 @@ mod tests {
         assert!(s.loading.is_none());
         assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 2 });
         assert_eq!(s.detail, "B");
+    }
+
+    static TEST_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn fresh_temp_dir() -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "voidwave-state-test-{}-{}",
+            std::process::id(),
+            TEST_DIR_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&path).expect("membuat direktori tes");
+        path
+    }
+
+    fn drain_saving(s: &mut State) -> Option<Answer<()>> {
+        for _ in 0..1_000_000 {
+            if let Some(result) = take(&mut s.saving) {
+                return Some(result);
+            }
+            std::thread::yield_now();
+        }
+        None
+    }
+
+    #[test]
+    fn save_dispatch_writes_snapshot_file() {
+        let dir = fresh_temp_dir();
+        let path = voidwave_storage::snapshot_path_in(&dir);
+        let mut s = playing_state();
+        s.snapshot_dirty = true;
+        let dispatched = dispatch_save_to(&mut s, Some(path.clone()));
+        let drained = drain_saving(&mut s);
+        let loaded = SessionSnapshot::load_from_path(&path);
+        let dirty = s.snapshot_dirty;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(dispatched);
+        assert_eq!(drained, Some(Ok(())));
+        match loaded {
+            Ok(Some(snap)) => {
+                assert_eq!(snap.queue.len(), 2);
+                assert_eq!(snap.queue[0].source_id, "abc-123_AAA");
+            }
+            other => panic!("snapshot tidak termuat: {other:?}"),
+        }
+        assert!(!dirty);
+    }
+
+    #[test]
+    fn save_dispatch_empty_removes_file() {
+        let dir = fresh_temp_dir();
+        let path = voidwave_storage::snapshot_path_in(&dir);
+        let write_result = std::fs::write(&path, "x");
+        let mut s = State::default();
+        s.snapshot_dirty = true;
+        let dispatched = dispatch_save_to(&mut s, Some(path.clone()));
+        let drained = drain_saving(&mut s);
+        let exists = path.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        write_result.expect("berkas dummy tertulis");
+        assert!(dispatched);
+        assert_eq!(drained, Some(Ok(())));
+        assert!(!exists);
+    }
+
+    #[test]
+    fn save_blocked_never_dispatches() {
+        let dir = fresh_temp_dir();
+        let path = voidwave_storage::snapshot_path_in(&dir);
+        let mut s = playing_state();
+        s.save_blocked = true;
+        s.snapshot_dirty = true;
+        let dispatched = dispatch_save_to(&mut s, Some(path.clone()));
+        let dirty = s.snapshot_dirty;
+        let saving_is_none = s.saving.is_none();
+        let exists = path.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!dispatched);
+        assert!(dirty);
+        assert!(saving_is_none);
+        assert!(!exists);
+    }
+
+    #[test]
+    fn dirty_marked_on_seek() {
+        let mut s = playing_state();
+        assert!(!s.snapshot_dirty);
+        s.seek_by(10.);
+        assert!(s.snapshot_dirty);
+    }
+
+    #[test]
+    fn resume_toggle_loads_and_pauses_at_position() {
+        let mut s = playing_state();
+        for step in 1..=10 {
+            s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        let snap = s.snapshot();
+        let mut s2 = State::default();
+        assert!(s2.restore_snapshot(&snap));
+        assert_eq!(
+            s2.pending_restore_position,
+            Some((0, Duration::from_secs(10)))
+        );
+        s2.toggle_playback();
+        // play() men-spawn resolve asli di thread terpisah dan receiver-nya
+        // dibuang saat s2 drop; loading_completed langsung di bawah sengaja
+        // mensimulasikan penyelesaian tanpa mengambil slot loading asli.
+        assert!(s2.loading.is_some());
+        assert_eq!(
+            s2.playback.state(),
+            PlaybackState::Loading { generation: 2 }
+        );
+        loading_completed(&mut s2, Ok(wav_source()));
+        assert!(s2.player.is_some());
+        assert_eq!(s2.playback.state(), PlaybackState::Paused { generation: 2 });
+        assert_eq!(s2.playback.position(), Duration::from_secs(10));
+        assert!(s2.pending_restore_position.is_none());
+        assert!(s2.snapshot_dirty);
+    }
+
+    #[test]
+    fn toggle_without_matching_pending_is_noop() {
+        let mut s = playing_state();
+        for step in 1..=10 {
+            s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        let snap = s.snapshot();
+        let mut s2 = State::default();
+        assert!(s2.restore_snapshot(&snap));
+        s2.queue.select(1);
+        s2.toggle_playback();
+        assert!(s2.loading.is_none());
+        assert_eq!(s2.playback.state(), PlaybackState::Paused { generation: 1 });
+    }
+
+    #[test]
+    fn manual_play_other_index_clears_pending() {
+        let mut s = playing_state();
+        for step in 1..=10 {
+            s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        let snap = s.snapshot();
+        let mut s2 = State::default();
+        assert!(s2.restore_snapshot(&snap));
+        s2.play(1);
+        // play(1) men-spawn resolve asli di thread terpisah; receiver dibuang
+        // saat s2 drop sehingga hasil worker tak pernah dibaca.
+        assert!(s2.loading.is_some());
+        assert!(s2.pending_restore_position.is_none());
+    }
+
+    #[test]
+    fn pending_kept_on_load_error() {
+        let mut s = playing_state();
+        for step in 1..=10 {
+            s.sync_playback_progress(1, Duration::from_secs(step), Some(Duration::from_secs(60)));
+        }
+        let snap = s.snapshot();
+        let mut s2 = State::default();
+        assert!(s2.restore_snapshot(&snap));
+        s2.toggle_playback();
+        assert!(s2.loading.is_some());
+        loading_completed(&mut s2, Err("Koneksi ke YouTube terputus. Coba lagi."));
+        assert_eq!(
+            s2.pending_restore_position,
+            Some((0, Duration::from_secs(10)))
+        );
+        assert!(s2.player.is_none());
+        assert_eq!(
+            s2.playback.state(),
+            PlaybackState::Failed {
+                generation: 2,
+                error: PlaybackError::Temporary,
+            }
+        );
     }
 }
