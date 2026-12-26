@@ -7,6 +7,7 @@ use rune::{FileDialogOptions, Player};
 use rune::{FileHandle, MediaSource, MediaStream, PlayerState, TextEdit, Tx};
 use std::{
     io::Read,
+    path::PathBuf,
     time::{Duration, SystemTime},
 };
 use voidwave_core::history::{HistoryEntry, HistoryLog};
@@ -15,6 +16,8 @@ use voidwave_core::playback::{EndedAction, Playback, PlaybackError, Transport};
 use voidwave_core::queue::Queue;
 use voidwave_sources::{Track, resolve, search};
 use voidwave_storage::{SessionSnapshot, StoredTrack};
+#[cfg(not(voidwave_emulator))]
+use voidwave_storage::StorageError;
 
 pub(crate) fn local(file: FileHandle) -> Answer<MediaSource> {
     if let Some(path) = file.path() {
@@ -101,6 +104,9 @@ pub(crate) struct State {
     pub(crate) route: Route,
     pub(crate) back_stack: Vec<Route>,
     pub(crate) queue_open: bool,
+    pub(crate) snapshot_dirty: bool,
+    pub(crate) saving: Option<Pending<()>>,
+    pub(crate) save_blocked: bool,
 }
 
 impl State {
@@ -182,6 +188,7 @@ impl State {
             },
         };
         self.history.record(entry);
+        self.snapshot_dirty = true;
     }
 
     /// Memindahkan posisi putar ke fraksi 0..1 dari durasi yang diketahui.
@@ -200,6 +207,7 @@ impl State {
             && let Some(p) = &self.player
         {
             p.seek(target.as_secs_f64());
+            self.snapshot_dirty = true;
         }
     }
 
@@ -219,6 +227,7 @@ impl State {
             && let Some(p) = &self.player
         {
             p.seek(target.as_secs_f64());
+            self.snapshot_dirty = true;
         }
     }
 
@@ -228,6 +237,9 @@ impl State {
             return;
         }
         let transport = self.playback.toggle();
+        if transport != Transport::None {
+            self.snapshot_dirty = true;
+        }
         if let Some(p) = &self.player {
             match transport {
                 Transport::Play => p.play(),
@@ -269,6 +281,7 @@ impl State {
             self.title = url.host_str().unwrap_or("Streaming").to_string();
             self.detail = "Audio HTTPS".into();
             self.pending_local = None;
+            self.snapshot_dirty = true;
             self.playback.begin_load();
             self.loading = Some(worker(move || Ok(MediaSource::Url(url.into()))));
             return;
@@ -304,6 +317,7 @@ impl State {
         };
         self.title = t.title.clone();
         self.detail = t.artist.clone();
+        self.snapshot_dirty = true;
         self.player = None;
         self.pending_local = None;
         self.playback.begin_load();
@@ -339,6 +353,7 @@ impl State {
     /// (snapshot konstruksi manual) jatuh ke indeks 0 lewat select yang
     /// no-op (from_json sudah menormalisasi ke None).
     pub(crate) fn restore_snapshot(&mut self, snapshot: &SessionSnapshot) -> bool {
+        self.snapshot_dirty = false;
         self.history = snapshot.history_log();
         self.playback.set_repeat_mode(snapshot.repeat_mode);
         let tracks = snapshot.tracks();
@@ -362,6 +377,33 @@ impl State {
     }
 }
 
+#[cfg(voidwave_emulator)]
+fn snapshot_path() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(voidwave_emulator))]
+fn snapshot_path() -> Option<PathBuf> {
+    voidwave_storage::default_snapshot_path()
+}
+
+#[cfg(not(voidwave_emulator))]
+pub(crate) fn init() -> State {
+    let mut s = State::default();
+    if let Some(path) = snapshot_path() {
+        match SessionSnapshot::load_from_path(&path) {
+            Ok(Some(snap)) => {
+                s.restore_snapshot(&snap);
+            }
+            Err(StorageError::UnsupportedVersion(_)) => {
+                s.save_blocked = true;
+            }
+            _ => {}
+        }
+    }
+    s
+}
+
 /// Menerapkan hasil pemuatan latar; impor lokal hanya commit setelah Ok dan
 /// tidak menyentuh generation/player lama selama masih menunggu.
 fn loading_completed(s: &mut State, result: Answer<MediaSource>) {
@@ -377,6 +419,7 @@ fn loading_completed(s: &mut State, result: Answer<MediaSource>) {
                     s.queue.clear();
                     s.title = name;
                     s.detail = "File lokal".into();
+                    s.snapshot_dirty = true;
                 }
                 let p = Player::audio(source);
                 p.play();
@@ -402,6 +445,7 @@ fn ended_completed(s: &mut State) -> bool {
     if !s.playback.track_ended(s.playback.generation()) {
         return false;
     }
+    s.snapshot_dirty = true;
     match s
         .playback
         .ended_action(s.queue.has_next(), !s.queue.is_empty())
@@ -414,8 +458,35 @@ fn ended_completed(s: &mut State) -> bool {
     true
 }
 
+fn dispatch_save_to(s: &mut State, path: Option<PathBuf>) -> bool {
+    if !s.snapshot_dirty || s.saving.is_some() || s.save_blocked {
+        return false;
+    }
+    let Some(path) = path else {
+        return false;
+    };
+    let snap = s.snapshot();
+    s.snapshot_dirty = false;
+    if snap.is_empty() {
+        s.saving = Some(worker(move || {
+            voidwave_storage::SessionSnapshot::remove_from_path(&path)
+                .map_err(|_| "snapshot")
+        }));
+    } else {
+        s.saving = Some(worker(move || {
+            snap.save_to_path(&path).map_err(|_| "snapshot")
+        }));
+    }
+    true
+}
+
+fn dispatch_save(s: &mut State) -> bool {
+    dispatch_save_to(s, snapshot_path())
+}
+
 pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    let _ = take(&mut s.saving);
     #[cfg(windows)]
     if let Some(result) = take(&mut s.picking) {
         picked(s, result);
@@ -475,7 +546,10 @@ pub(crate) fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
             _ => {}
         }
     }
-    if s.searching.is_some() || s.loading.is_some() {
+    if s.searching.is_some() || s.loading.is_some() || s.saving.is_some() {
+        tx.wake_after(Duration::from_millis(100));
+    }
+    if dispatch_save(s) {
         tx.wake_after(Duration::from_millis(100));
     }
     changed
@@ -492,6 +566,7 @@ fn valid_duration(seconds: f64) -> Option<Duration> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use super::*;
     use voidwave_core::playback::{PlaybackState, RepeatMode};
 
@@ -908,5 +983,93 @@ mod tests {
         assert!(s.loading.is_none());
         assert_eq!(s.playback.state(), PlaybackState::Paused { generation: 2 });
         assert_eq!(s.detail, "B");
+    }
+
+    static TEST_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn fresh_temp_dir() -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "voidwave-state-test-{}-{}",
+            std::process::id(),
+            TEST_DIR_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&path).expect("membuat direktori tes");
+        path
+    }
+
+    fn drain_saving(s: &mut State) -> Option<Answer<()>> {
+        for _ in 0..1_000_000 {
+            if let Some(result) = take(&mut s.saving) {
+                return Some(result);
+            }
+            std::thread::yield_now();
+        }
+        None
+    }
+
+    #[test]
+    fn save_dispatch_writes_snapshot_file() {
+        let dir = fresh_temp_dir();
+        let path = voidwave_storage::snapshot_path_in(&dir);
+        let mut s = playing_state();
+        s.snapshot_dirty = true;
+        let dispatched = dispatch_save_to(&mut s, Some(path.clone()));
+        let drained = drain_saving(&mut s);
+        let loaded = SessionSnapshot::load_from_path(&path);
+        let dirty = s.snapshot_dirty;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(dispatched);
+        assert_eq!(drained, Some(Ok(())));
+        match loaded {
+            Ok(Some(snap)) => {
+                assert_eq!(snap.queue.len(), 2);
+                assert_eq!(snap.queue[0].source_id, "abc-123_AAA");
+            }
+            other => panic!("snapshot tidak termuat: {other:?}"),
+        }
+        assert!(!dirty);
+    }
+
+    #[test]
+    fn save_dispatch_empty_removes_file() {
+        let dir = fresh_temp_dir();
+        let path = voidwave_storage::snapshot_path_in(&dir);
+        let write_result = std::fs::write(&path, "x");
+        let mut s = State::default();
+        s.snapshot_dirty = true;
+        let dispatched = dispatch_save_to(&mut s, Some(path.clone()));
+        let drained = drain_saving(&mut s);
+        let exists = path.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        write_result.expect("berkas dummy tertulis");
+        assert!(dispatched);
+        assert_eq!(drained, Some(Ok(())));
+        assert!(!exists);
+    }
+
+    #[test]
+    fn save_blocked_never_dispatches() {
+        let dir = fresh_temp_dir();
+        let path = voidwave_storage::snapshot_path_in(&dir);
+        let mut s = playing_state();
+        s.save_blocked = true;
+        s.snapshot_dirty = true;
+        let dispatched = dispatch_save_to(&mut s, Some(path.clone()));
+        let dirty = s.snapshot_dirty;
+        let saving_is_none = s.saving.is_none();
+        let exists = path.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!dispatched);
+        assert!(dirty);
+        assert!(saving_is_none);
+        assert!(!exists);
+    }
+
+    #[test]
+    fn dirty_marked_on_seek() {
+        let mut s = playing_state();
+        assert!(!s.snapshot_dirty);
+        s.seek_by(10.);
+        assert!(s.snapshot_dirty);
     }
 }
