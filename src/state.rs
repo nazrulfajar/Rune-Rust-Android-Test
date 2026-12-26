@@ -15,9 +15,9 @@ use voidwave_core::job::{Answer, Pending, take, worker};
 use voidwave_core::playback::{EndedAction, Playback, PlaybackError, PlaybackState, Transport};
 use voidwave_core::queue::Queue;
 use voidwave_sources::{Track, resolve, search};
-use voidwave_storage::{SessionSnapshot, StoredTrack};
 #[cfg(not(voidwave_emulator))]
 use voidwave_storage::StorageError;
+use voidwave_storage::{SessionSnapshot, StoredTrack};
 
 pub(crate) fn local(file: FileHandle) -> Answer<MediaSource> {
     if let Some(path) = file.path() {
@@ -518,8 +518,7 @@ fn dispatch_save_to(s: &mut State, path: Option<PathBuf>) -> bool {
     s.snapshot_dirty = false;
     if snap.is_empty() {
         s.saving = Some(worker(move || {
-            voidwave_storage::SessionSnapshot::remove_from_path(&path)
-                .map_err(|_| "snapshot")
+            voidwave_storage::SessionSnapshot::remove_from_path(&path).map_err(|_| "snapshot")
         }));
     } else {
         s.saving = Some(worker(move || {
@@ -615,8 +614,8 @@ fn valid_duration(seconds: f64) -> Option<Duration> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicU64, Ordering};
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use voidwave_core::playback::{PlaybackState, RepeatMode};
 
     #[test]
@@ -1131,13 +1130,19 @@ mod tests {
         let snap = s.snapshot();
         let mut s2 = State::default();
         assert!(s2.restore_snapshot(&snap));
-        assert_eq!(s2.pending_restore_position, Some((0, Duration::from_secs(10))));
+        assert_eq!(
+            s2.pending_restore_position,
+            Some((0, Duration::from_secs(10)))
+        );
         s2.toggle_playback();
         // play() men-spawn resolve asli di thread terpisah dan receiver-nya
         // dibuang saat s2 drop; loading_completed langsung di bawah sengaja
         // mensimulasikan penyelesaian tanpa mengambil slot loading asli.
         assert!(s2.loading.is_some());
-        assert_eq!(s2.playback.state(), PlaybackState::Loading { generation: 2 });
+        assert_eq!(
+            s2.playback.state(),
+            PlaybackState::Loading { generation: 2 }
+        );
         loading_completed(&mut s2, Ok(wav_source()));
         assert!(s2.player.is_some());
         assert_eq!(s2.playback.state(), PlaybackState::Paused { generation: 2 });
@@ -1189,7 +1194,10 @@ mod tests {
         s2.toggle_playback();
         assert!(s2.loading.is_some());
         loading_completed(&mut s2, Err("Koneksi ke YouTube terputus. Coba lagi."));
-        assert_eq!(s2.pending_restore_position, Some((0, Duration::from_secs(10))));
+        assert_eq!(
+            s2.pending_restore_position,
+            Some((0, Duration::from_secs(10)))
+        );
         assert!(s2.player.is_none());
         assert_eq!(
             s2.playback.state(),

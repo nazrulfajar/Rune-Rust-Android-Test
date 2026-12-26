@@ -174,10 +174,8 @@ impl SessionSnapshot {
             if !parent.as_os_str().is_empty() {
                 let result = std::fs::create_dir_all(parent);
                 if let Err(error) = result {
-                    let message = format!(
-                        "Membuat direktori snapshot {}: {error}",
-                        parent.display()
-                    );
+                    let message =
+                        format!("Membuat direktori snapshot {}: {error}", parent.display());
                     return Err(io_error(message));
                 }
             }
@@ -198,10 +196,8 @@ impl SessionSnapshot {
                     continue;
                 }
                 Err(error) => {
-                    let message = format!(
-                        "Membuat berkas sementara {}: {error}",
-                        temp_path.display()
-                    );
+                    let message =
+                        format!("Membuat berkas sementara {}: {error}", temp_path.display());
                     return Err(io_error(message));
                 }
             };
@@ -211,19 +207,13 @@ impl SessionSnapshot {
             if let Err(error) = write_result {
                 drop(file);
                 let _ = std::fs::remove_file(&temp_path);
-                let message = format!(
-                    "Menulis berkas sementara {}: {error}",
-                    temp_path.display()
-                );
+                let message = format!("Menulis berkas sementara {}: {error}", temp_path.display());
                 return Err(io_error(message));
             }
             drop(file);
             if let Err(error) = std::fs::rename(&temp_path, path) {
                 let _ = std::fs::remove_file(&temp_path);
-                let message = format!(
-                    "Menyimpan snapshot ke {}: {error}",
-                    path.display()
-                );
+                let message = format!("Menyimpan snapshot ke {}: {error}", path.display());
                 return Err(io_error(message));
             }
             return Ok(());
@@ -244,10 +234,7 @@ impl SessionSnapshot {
             Ok(file) => Self::load_from_reader_with_cap(file, MAX_SNAPSHOT_BYTES),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => {
-                let message = format!(
-                    "Membuka berkas snapshot {}: {error}",
-                    path.display()
-                );
+                let message = format!("Membuka berkas snapshot {}: {error}", path.display());
                 Err(io_error(message))
             }
         }
@@ -285,10 +272,7 @@ impl SessionSnapshot {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(error) => {
-                let message = format!(
-                    "Menghapus berkas snapshot {}: {error}",
-                    path.display()
-                );
+                let message = format!("Menghapus berkas snapshot {}: {error}", path.display());
                 Err(io_error(message))
             }
         }
@@ -876,10 +860,7 @@ mod tests {
         let load_result = SessionSnapshot::load_from_path(&path);
         let _ = std::fs::remove_dir_all(&dir);
         write_result.expect("berkas korup tertulis");
-        assert!(matches!(
-            load_result,
-            Err(StorageError::Invalid(_))
-        ));
+        assert!(matches!(load_result, Err(StorageError::Invalid(_))));
     }
 
     #[test]
@@ -952,14 +933,8 @@ mod tests {
         let text = sample_snapshot().to_json().expect("snapshot contoh valid");
         let bytes = text.into_bytes();
         let cap = (bytes.len() as u64).saturating_sub(1);
-        let result = SessionSnapshot::load_from_reader_with_cap(
-            std::io::Cursor::new(bytes),
-            cap,
-        );
-        assert!(matches!(
-            result,
-            Err(StorageError::Invalid(_))
-        ));
+        let result = SessionSnapshot::load_from_reader_with_cap(std::io::Cursor::new(bytes), cap);
+        assert!(matches!(result, Err(StorageError::Invalid(_))));
     }
 
     #[test]
