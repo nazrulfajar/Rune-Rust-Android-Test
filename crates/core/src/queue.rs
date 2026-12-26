@@ -192,11 +192,8 @@ impl<T> Queue<T> {
         let mut order: Vec<usize> = (0..self.entries.len()).collect();
         order.sort_by_key(|&index| self.original_indices[index]);
         self.permute_by(&order);
-        self.current = current_occurrence.and_then(|occurrence| {
-            self.occurrence_ids
-                .iter()
-                .position(|&id| id == occurrence)
-        });
+        self.current = current_occurrence
+            .and_then(|occurrence| self.occurrence_ids.iter().position(|&id| id == occurrence));
         self.shuffled = false;
     }
 
